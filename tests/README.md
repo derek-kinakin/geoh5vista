@@ -70,4 +70,6 @@ def test_conversion_to_pyvista_returns_mesh():
 
 ## Test Data
 
-Test data files are available in `assets/` directory at the repository root. Use these files for integration tests.
+Some local integration data may be in the repository root's `assets/`
+directory, but that directory is gitignored and is not included in a fresh
+checkout. Prefer synthetic fixtures for tests that should run everywhere.

@@ -1,615 +1,77 @@
-geoh5vista: a Geoh5 <> PyVista (VTK) interface
-===========================================
+# geoh5vista
 
-A PyVista (and VTK) interface for the `Geoh5` file format providing Python 3D visualization and useable data structures for processing datasets in the geoh5 specification. This library allows geologists to access the powerful tools available in the PyVista ecosystem for their data stored in the `Geoh5` format.
+Convert [geoh5py](https://mirageoscience-geoh5py.readthedocs-hosted.com/en/stable/)
+objects and geoh5 workspaces to [PyVista](https://docs.pyvista.org/) datasets
+for 3D visualization and processing, and write supported datasets back to geoh5.
 
-The structure and interfaces of this project are heavily inspired by the 'omfvista' package, which provides a similar interface for the 'omf' format.
+## Using geoh5vista
 
-omfvista package: <https://github.com/OpenGeoVis/omfvista>
+### Install
 
-Geoh5 Python interface package: <https://mirageoscience-geoh5py.readthedocs-hosted.com/en/stable/index.html>
+Requires Python 3.12 or newer; geoh5py may further constrain compatible
+Python and dependency versions.
 
-Documentation is hosted at <https://github.com/derek-kinakin/geoh5vista>
-
-Installation
-------------
-
-Requires Python 3.12 or newer, geoh5py 0.13.1 or newer, h5py 3.15 or newer,
-NumPy 2.4 or newer, and PyVista 0.49.2 or newer. geoh5py may further constrain
-the compatible Python and dependency versions.
-
-From PyPI
-
-```python
+```shell
 pip install geoh5vista
 ```
 
-From Github
+For the development version, use
+`pip install git+https://github.com/derek-kinakin/geoh5vista.git`.
+
+### Read and explore
+
+Replace `project.geoh5` with your own workspace. The result is a PyVista
+`MultiBlock`; its block names depend on the input file.
 
 ```python
-pip install git+https://github.com/derek-kinakin/geoh5vista.git
-```
-
-Library Organization
--------------------
-
-The library separates native file discovery/loading from conversion to
-PyVista. The package-level API remains the recommended starting point:
-
-```python
-from geoh5vista import catalog_geoh5, geoh5wrap, read_geoh5, read_geoh5_entities, write_geoh5
-```
-
-For lower-level operations, use these canonical modules:
-
-| Module | Responsibility |
-|--------|----------------|
-| `geoh5vista.io.catalog` | Metadata-only entity catalog |
-| `geoh5vista.io.hierarchy` | Shared native hierarchy discovery and detached snapshots |
-| `geoh5vista.io.readers` | Full-workspace reading |
-| `geoh5vista.io.selective` | Selected payload loading and native entity reconstruction |
-| `geoh5vista.io.writers` | Geoh5 export orchestration |
-| `geoh5vista.io.drillhole_vtm` | Drillhole composite VTM persistence |
-| `geoh5vista.converters.dispatch` | `geoh5wrap`, `vtkwrap`, and visualization block assembly |
-| `geoh5vista.converters.registry` | Lightweight conversion capabilities |
-| `geoh5vista.converters.<entity>` | Per-entity geometry and conversion, such as `points` or `blockmodel` |
-| `geoh5vista.converters.arrays` | Array transfer, associations, and value maps |
-| `geoh5vista.converters.metadata` | PyVista source/display metadata attachment and restoration |
-| `geoh5vista.models` | Detached catalog and native hierarchy records |
-
-Existing imports from `geoh5vista.wrapper`, `geoh5vista.data`,
-`geoh5vista.catalog`, `geoh5vista.hierarchy`, `geoh5vista.selective`, and
-the top-level entity modules remain supported as compatibility re-exports.
-Public function names, defaults, conversion results, visibility policy, and
-drillhole nesting are unchanged. New internal code imports the canonical
-modules rather than compatibility modules.
-
-Importing `geoh5vista.io`, `geoh5vista.converters`, or metadata-discovery
-modules does not import PyVista/VTK. Converter exports at the package root
-remain lazy; importing a concrete conversion or payload-loading module loads
-the required backend.
-
-Native Hierarchy Foundation
--------------------
-
-Native hierarchy discovery remains the single authority for source membership
-and immediate parentage. It retains root-alias handling, rootless forests,
-UID-sorted depth-first ordering, concatenated objects, and rejection of cycles
-or conflicting parents.
-
-`geoh5vista.io.hierarchy.read_hierarchy(project)` returns internal,
-handle-backed discovery records while an HDF5 file is open.
-`snapshot_hierarchy(version, nodes, colours=None)` creates an immutable
-`WorkspaceHierarchy` of detached `HierarchyEntity` records. The snapshot
-supplies `by_uid`, `root_uid`, `top_level_uids`, `node(uid)`, `children(uid)`,
-`descendants(uid, include_self=False)`, `select(uids)` for deduplicated branch
-expansion in discovery order, and `effectively_visible(uid)`, which is true
-only when the entity and every ancestor (including the root) are visible.
-Organizational groups and unsupported objects are retained.
-
-Each `HierarchyEntity` records:
-
-| Field | Meaning |
-| --- | --- |
-| `uid`, `name`, `parent_uid` | Canonical identity, display name, immediate native parent |
-| `kind` | `"root"`, `"group"`, or `"object"` (`is_root`/`is_object` are derived) |
-| `entity_type` | geoh5py class label, or the native type UID when unknown |
-| `concatenated` | Object stored inside a concatenator (drillhole) group |
-| `visible` | The entity's own stored checkbox; missing means `True` |
-| `colour` | Object Visual Parameters RGB, or `None` (always `None` for groups/root) |
-| `conversion_supported` | A geoh5vista converter is registered for the type |
-
-Attached data channels and property groups are deliberately not part of the
-hierarchy; they are discovered when entities are read and converted.
-
-For GUI tree views, the public `read_workspace_hierarchy(path)` returns this
-snapshot with colours, opening the file read-only. It reads only hierarchy
-links, entity/type attributes, concatenated attribute JSON, and Visual
-Parameters XML; geometry and values are never read, and VTK is not imported.
-
-```python
-from geoh5vista import read_workspace_hierarchy
-
-tree = read_workspace_hierarchy("project.geoh5")
-for uid in tree.top_level_uids:
-    for node in tree.descendants(uid, include_self=True):
-        print(node.kind, node.name, node.visible, tree.effectively_visible(node.uid))
-```
-
-Malformed `Visible` attributes raise `ValueError` for every node, including
-organizational groups and the root.
-
-Discovery delegates to geoh5py wherever it can stay metadata-only: type records
-come from `H5Reader.fetch_type_attributes`/`fetch_type` (using geoh5py's `uid`
-and `name` keys), indexed concatenated attributes from
-`H5Reader.fetch_concatenated_attributes`, and class labels from
-`TYPE_UID_TO_CLASS` with geoh5py's Concatenator naming rules. Child links are
-still walked directly because `H5Reader.fetch_children`/`fetch_uuids` only
-resolve flat-index entries (missing hierarchy-only entities), and opening a
-geoh5py `Workspace` eagerly loads geometry arrays. Tests check that identity,
-names, class labels, and parentage match geoh5py's `Workspace` tree.
-
-Full-workspace reading uses detached snapshots for membership and parent
-provenance. Selective reading uses the same model for descendant selection and
-ordering, keeping source handles private to loading. This is a foundation for
-future hierarchy-aware development, not a new nested-file-reading API.
-`catalog_geoh5()` is a filtered projection of the same snapshot (objects and
-convertible groups) with unchanged output, and readers retain
-their existing MultiBlock layouts. Native hierarchy and visualization nesting
-are separate: drillhole collar, trace, and sampling-table components are
-generated representations, not additional native hierarchy entities.
-
-Current Status of Supported Geoh5 Entities
--------------------
-
-This table provides the list of supported entities. Read from and write
-to Geoh5 support is the goal for each entity.
-
-| Geoh5 Entity | PyVista Object             | Read from Geoh5 | Write to Geoh5 | Notes                                                         |
-| -------------|----------------------------|-----------------|----------------|---------------------------------------------------------------|
-| Workspace    | MultiBlock                 | Yes             | Yes            | A multiblock containing several object can be written to Geoh5|
-| Points       | PointSet                   | Yes             | Yes            |                                                               |
-| Curve        | PolyData                   | Yes             | Yes            |                                                               |
-| Surface      | PolyData                   | Yes             | Yes            |                                                               |
-| 2D Grid      | ImageData                  | Yes             | Yes            | Cell grid with point dimensions (nU + 1) x (nV + 1) x 1 |
-| Block model  | ImageData / StructuredGrid | Yes             | Yes            | ImageData for uniform spacing within each axis; StructuredGrid for variable spacing |
-| Drillholes   | Nested MultiBlock          | Yes             | No             | Independent collars, traces, and sampling tables; optional merged PolyData view |
-| Slicer       | PolyData                   | Yes             | No             | Geometry available as object metadata                         |
-| Label        | PolyData                   | Yes             | No             | Line from label position to target position; label text in `user_dict["geoh5"]["label"]` |
-
-Grid2D imports represent native cells, not point samples: ImageData has
-`(u_count + 1, v_count + 1, 1)` points and `u_count * v_count` cells, with
-native numeric/referenced values in `cell_data` in U-fastest order. The first
-point is the native origin; cell centers match geoh5py centroids, including
-rotation, dip, vertical orientation, and signed cell sizes. VTK spacing is
-positive; signed sizes are represented in the direction matrix.
-
-This replaces the previous `(u_count, v_count, 1)` point-sampled output.
-Consumers should use `mesh.cell_data[name]` for native values. For a point-sampled
-view at the native centroids, use `mesh.cells_to_points()` explicitly.
-
-Grid2D export accepts only 2D U/V ImageData with orthonormal directions and a
-horizontal U axis. V may be dipped or vertical; nonzero image extent offsets
-are incorporated into the exported origin. Equivalent rotation/dip
-representations may differ after a round trip, while geometry and cell order
-are preserved. Point arrays are rejected rather than silently written with an
-invalid association; use `point_data_to_cell_data()` when averaging corner
-samples is intended. Legacy point-sampled grids require explicit migration:
-place samples at the correct native cell centers before calling
-`points_to_cells()`. Reinterpreting old origin-aligned samples as centers
-without that shift would move the cells by half a cell.
-
-Block models with uniform spacing within each axis are read as `ImageData`;
-U, V, and Z spacing may differ from each other. Models with variable spacing
-within any axis are read as `StructuredGrid` with explicit, rotated point
-coordinates. Use `blockmodel_to_vtk` to select the representation
-automatically, or `blockmodel_grid_geom_to_image_vtk` /
-`blockmodel_grid_geom_to_structured_vtk` for geometry only.
-
-StructuredGrid block models support common dataset attributes and filters such
-as `cell_data`, `user_dict`, `bounds`, slicing, clipping, thresholding,
-contouring, cell centres, and structured subsets. ImageData-only attributes and
-filters, such as `spacing`, `origin`, `direction_matrix`, image smoothing,
-FFT, and morphology, are not available. For positive cell volumes, descending
-delimiter axes are reversed in StructuredGrid index order; cell data are
-reordered to remain spatially aligned.
-
-Block-model imports preserve rotation, nonzero delimiter offsets, and
-descending-axis cell-data alignment. ImageData uses the transformed first
-delimiter corner as its origin, positive spacing, and signed axis directions.
-The geometry helper applies no rotation when `rotation_matrix=None`;
-`blockmodel_to_vtk` applies the model's rotation automatically.
-
-Block-model exports preserve horizontal rotation, signed axis directions, and
-cell-data alignment. Tilted, sheared, or scaled direction matrices are rejected.
-Export normalizes delimiters to start at zero and moves their offset into the
-model origin. A reversed U axis is represented by an equivalent rotation and
-signed V spacing, so geometry and data are preserved, but the original origin,
-delimiter offsets, and rotation representation may differ after a round trip.
-
-StructuredGrid exports infer rotation and delimiters from the current point
-coordinates. Points must form an orthogonal rectilinear lattice with horizontal
-U/V axes and a vertical Z axis; tilted, sheared, warped, or degenerate grids are
-rejected. The first grid node becomes the model origin.
-
-Multi-component arrays
--------------------
-
-geoh5 data stores one value per vertex or cell, so multi-component VTK point
-and cell arrays are split on export. Three-component arrays such as `Normals`
-become `<name>_x`, `<name>_y` and `<name>_z`; other widths use `<name>_0`,
-`<name>_1`, and so on. Unsigned 8-bit RGB/RGBA arrays are written as native
-geoh5 colour data on entities that support it (Points, Curve, Grid2D,
-BlockModel); on Surfaces they are split into components like other arrays.
-Split components are not recombined on import.
-
-Geoh5 Entity Metadata Support
--------------------
-
-`add_entity_metadata` stores metadata in `ob.user_dict["geoh5"]` using
-schema version 1. The `source` dictionary contains the original UID, entity
-class (`entity_type`), and parent UID. The `display` dictionary contains
-`name`, `colour` (RGB integers), and `visible` (a boolean).
-Visibility is the entity's own stored `Visible` attribute (the object-tree
-checkbox), not effective rendered visibility. It is authoritative even when
-every record in a per-view `Visible` dataset disagrees. Parent visibility is
-not combined with the child's state. A missing attribute defaults to `True`,
-with or without view records, matching the geoh5 format/geoh5py entity default.
-Scalar Boolean/integer values are normalized (0 = hidden, nonzero = visible);
-malformed stored values raise a contextual `ValueError`, not the missing-value
-default. Concatenated entities use their entity-level attribute records.
-
-The same policy applies to cataloging, direct conversion, selected entities
-converted from an open workspace, and `load_only_visible` filtering. Existing
-drillhole nesting is preserved: excluding a hidden drillhole group still
-excludes that group from filtered file reading, even if a child's own state
-is visible. Visibility resolution never rewrites source attributes or view
-records. The general-purpose `normalize_visibility` utility retains its legacy
-behavior, but does not define entity-level visibility.
-
-`geoh5vista.converters.metadata.restore_entity_metadata(entity, mesh, name=None)` restores
-the display fields onto an already-created geoh5 entity. An explicit `name`
-overrides the stored name. Missing metadata or display fields leave the
-entity unchanged for those fields; invalid recognized values or unsupported
-schema versions raise `ValueError` before display changes are applied.
-Colour restoration creates Visual Parameters if needed and otherwise
-updates the existing child's colour without replacing its other settings.
-Source identity, parent relationships, and entity class are not restored.
-This helper is not yet called automatically by the exporters.
-
-Lightweight Entity Catalog
--------------------
-
-`catalog_geoh5(path)` is a metadata-only alternative to `read_geoh5()`.
-It opens an existing file read-only, closes it before returning, and returns
-a `list[EntityMetadata]` of frozen, slotted dataclass records. It does not
-construct geoh5py entities or import PyVista/VTK. Existing conversion functions
-remain available through the same public imports.
-
-```python
-from geoh5vista import catalog_geoh5
-
-catalog = catalog_geoh5("project.geoh5")
-for entry in catalog:
-    print(entry.uid, entry.name, entry.entity_type, entry.conversion_supported)
-```
-
-| Field | Meaning |
-|-------|---------|
-| `uid` | Canonical UUID string, consistent with converted source metadata |
-| `name` | Native display name; duplicate names are preserved |
-| `entity_type` | geoh5py class label for known types, including concatenated variants; stored type name for unknown types |
-| `parent_uid` | Immediate native parent's UUID string, even when that parent is not cataloged |
-| `visible` | Own stored entity checkbox; missing defaults to `True`, independent of views and parents |
-| `colour` | Immutable RGB integer tuple, or `None` when unavailable |
-| `conversion_supported` | Whether the native type is recognized and has a registered converter |
-| `unsupported_reason` | Explanation for unsupported conversion, otherwise `None` |
-
-Discovery follows the file's native `Root` hierarchy. It includes all reachable
-object entities (including unsupported types and hidden objects) and
-converter-supported groups such as drillhole groups. Each individual drillhole
-is also listed once, with its group's UID as its parent. Ordinary organizational
-groups, the workspace root, data channels, Visual Parameters children, property
-groups, disconnected objects, and generated drillhole components are not entries.
-Roots and organizational parents can therefore be absent from the returned list.
-Ordering is deterministic depth-first traversal, with siblings sorted by canonical
-UID, independent of names and converted MultiBlock ordering.
-
-The reader accesses only hierarchy links, entity/type/display attributes,
-concatenated object IDs and attribute JSON, and Visual Parameters XML (plus its
-own index when concatenated). Both legacy and modern concatenated drillhole
-metadata layouts are supported. Geometry, connectivity, surveys, observation
-values, value maps, and computed bounds are not read. Point/cell counts are
-intentionally omitted. Metadata size, especially concatenated attribute JSON
-and display XML, still contributes to discovery time and memory.
-
-Missing colours are `None`, rather than the black/white defaults used by existing
-converters. Conversion support is derived from the same capability registry as
-the reader; it does not validate geometry. Unknown type IDs remain discoverable
-but unsupported, even if their stored type name matches a supported class.
-Missing or unreadable files raise `OSError` (including `FileNotFoundError`);
-malformed required hierarchy or metadata raises a contextual `ValueError`,
-not an empty successful catalog. Owned handles close on success and failure.
-There is no writable mode, persistent caching, or retained source handle.
-
-`catalog_geoh5()`, `read_geoh5_entities()`, and `read_geoh5()` use the same
-metadata-only native hierarchy discovery for entity membership. The full reader
-still uses geoh5py to load and convert entities, but excludes entities outside
-the resolved hierarchy. The [format specification](https://mirageoscience-geoh5py.readthedocs-hosted.com/en/v0.13.1/content/geoh5_format/workspace.html)
-describes `/PROJECT/Root` as an optional hard-link alias to the indexed
-workspace group.
-Some files instead store distinct groups at `/PROJECT/Root` and
-`/PROJECT/Groups/{root_uid}`, with different child links. Discovery uses the
-indexed root's attributes and child links whenever that root exists. Alternate
-`/Root` links can survive deletion in Geoscience Analyst; unioning them would
-resurrect deleted entities and introduce stale parent relationships. This
-supersedes the union policy introduced in 0.9.1: entities reachable only through
-the alternate `/Root` are no longer included or selectable.
-
-The two root representations must still have matching IDs and type IDs.
-When only one root representation exists, it supplies the root attributes and
-child links. When neither exists, indexed groups and objects are treated as a
-forest: native child links determine parentage, and unparented indexed entities
-are independent top-level entities. In this layout all flat-index entities are
-considered, including entities that would be disconnected from a stored root.
-All reachable
-native child links must agree with their flat `Groups`/`Objects` index entries
-when those entries exist. A reachable entity is not required to have a flat
-index entry: hierarchy-only groups, objects, and data channels are supported.
-Their actual linked handles supply geometry, channels, metadata and property
-groups; indexed entities continue to use H5Reader. Concatenated storage is
-likewise read through its resolved group handle.
-Distinct non-root definitions for one UID, conflicting parents, mismatched IDs
-or root types, and cycles raise contextual `ValueError`s. This API represents
-a tree with a single immediate parent per entry; overlapping non-root parent
-lists are not reconciled. With a stored root, unlinked objects in the flat
-tables are not discovered. A rootless top-level entity has no source parent;
-the temporary in-memory workspace root is not reported as its parent.
-Depth-first ordering, UID-sorted siblings, concatenated drillhole enumeration,
-and entity-level visibility are unchanged. Neither root normalization nor
-hierarchy discovery reads geometry or modifies the source.
-
-For concatenated objects whose `Object Type ID` is missing from
-`Types/Object types`, discovery uses geoh5py's native type registry when the
-exact UUID is recognized (including the built-in Drillhole UUID). A warning
-explicitly reports the missing record and unavailable stored type metadata.
-Selective drillhole loading uses the same registered identity and native type
-defaults; it does not fabricate stored type settings. Unknown missing type IDs
-remain cataloged as unsupported, with a warning. A present type record with a
-conflicting ID remains an error. Missing data-type records are not inferred:
-channel semantics and value maps require their stored definitions.
-
-This API only discovers metadata. It adds no selective conversion or loading
-API and does not change `read_geoh5()` return shapes or nesting.
-In particular, opening a geoh5py `Workspace` to resolve
-catalog UIDs can itself read unrelated payload arrays; the catalog does not
-promise payload-selective loading for subsequent operations.
-
-Experimental Selective Reader
--------------------
-
-`read_geoh5_entities(path, uids)` reads selected entities through geoh5py's
-`H5Reader`, without opening the source as a geoh5py `Workspace`. This is a
-prototype for ordinary objects, legacy drillholes, and concatenated drillholes
-inside native `DrillholeGroup` containers.
-
-```python
-from geoh5vista import catalog_geoh5, read_geoh5_entities
-
-catalog = catalog_geoh5("project.geoh5")
-selected_uid = next(entry.uid for entry in catalog if entry.entity_type == "Points")
-blocks = read_geoh5_entities("project.geoh5", selected_uid)
-mesh = blocks[0]
-```
-
-`uids` accepts a UUID, a UUID string, or an iterable of either. The result is
-always a detached PyVista `MultiBlock`, including for a single selection.
-The source is opened read-only and closed before returning. Selected entities
-are reconstructed with public creation APIs in an owned in-memory workspace,
-then passed to the existing converters. No private-method overrides or new
-global patches are used by this reader. Existing `read_geoh5()` is unchanged.
-
-Object selection reads the object's mapped datasets and data channels, including
-Visual Parameters and referenced-data type/value-map metadata. Required ancestor
-identities and display attributes are reconstructed without reading ancestor or
-sibling geometry. Property groups are reconstructed after their data channels.
-The existing converters determine which channels appear in the output.
-
-Selecting an organizational group includes supported descendant objects,
-flattened into the result. Selecting a legacy or concatenated drillhole group
-preserves its existing nested drillhole representation. Selecting an individual
-hole does not read sibling holes. Root UID selection includes supported descendants.
-Overlapping selections are deduplicated; output uses depth-first hierarchy
-order with siblings sorted by UID, not request order. Hidden objects are included
-and preserve their own stored visibility. Unsupported descendants are skipped,
-but explicitly selecting an unsupported object raises `ValueError`.
-
-For concatenated drillholes, H5Reader supplies attribute/type metadata. The
-reader uses the shared indices to read only selected holes' payload slices,
-compacts their offsets, and populates geoh5py's public concatenator caches.
-It does not call `H5Reader.fetch_concatenated_values()`, which would read a whole
-shared array. Both legacy `Attributes` JSON (geoh5 2.0) and `Attributes Jsons`
-(geoh5 2.1) layouts are supported, including payloads directly under
-`Concatenated Data` or in its `Data` subgroup.
-
-Independent interval/depth tables, referenced value maps, string/Boolean
-channels, Visual Parameters, source IDs, own visibility, and workspace distance
-units are retained through the existing drillhole converters. Selecting a group
-includes all its holes, while multiple hole UID selections read only those holes.
-Missing indexed payloads produce warnings and are treated as absent, consistent
-with the existing compatibility reader; missing surveys retain the converter's
-vertical-default policy and provenance. Invalid slice bounds, duplicate indices,
-overlap with unrelated holes, and missing required records raise errors.
-
-Limitations:
-
-- Concatenated storage is supported only for drillholes in `DrillholeGroup`,
-  not other concatenated entity/group types.
-- The reader scans reachable hierarchy metadata, including concatenated object
-  ID lists and attribute JSON, using the same discovery as the catalog.
-  Selected concatenators' index arrays are read in full, but only selected
-  payload slices are requested. It is payload-selective,
-  not constant-time UID lookup. HDF5 chunk decompression may touch adjacent rows
-  physically; selectivity refers to logical dataset selections.
-- Reconstruction and in-memory workspace finalization add allocation/copying
-  overhead. No bounded peak-memory or performance guarantee is established.
-- Existing converter limitations still apply; conversion errors are propagated.
-
-Missing/unreachable UIDs, malformed UUIDs, and empty selections raise errors;
-there is no fallback to eager source-workspace opening. Owned handles close on
-success and failure. `drillhole_representation` and `curve_tolerance` have the
-same meaning as in `read_geoh5()`.
-
-Drillhole Representation
--------------------
-
-Drillhole imports now return nested `MultiBlock` objects instead of a single
-merged `PolyData`. `geoh5wrap(hole)` or
-`geoh5vista.converters.drillholes.drillhole_to_vtk(hole)` converts one hole;
-`drillholes_to_vtk(group)` converts a group. Modern concatenated drillholes and
-legacy drillholes are supported. Workspace loading includes each hole once,
-inside its drillhole group, and applies `load_only_visible` to both groups and
-individual holes.
-
-Each hole has four named components:
-
-| Component | Representation | Arrays |
-|-----------|----------------|--------|
-| `collar` | One-vertex PolyData | Scalar object-associated observations as point arrays; longer object arrays in field data |
-| `trace` | Connected two-point line cells | Measured `depth` on points; segment `from` and `to` on cells |
-| `intervals` | MultiBlock of sampling tables | One polyline cell per source interval, with observations, `from`, `to`, and `source_row` on cells |
-| `points` | MultiBlock of sampling tables | Vertex cells at observation depths, with observations, `depth`, and `source_row` on points |
-
-Arrays sharing a modern property group share a dataset; different sampling
-tables remain independent. Legacy arrays retain their shared cell/depth
-alignment. Gaps are not bridged in interval tables, overlapping intervals
-remain separate cells, and repeated point depths remain separate observations.
-Point observations are never interpolated onto the trace automatically.
-
-Geometry is generated from collar and surveys through geoh5py desurveying;
-a stored trace is not required and elevation differences are not used as
-measured depth. Curved interval cells include intermediate vertices. The
-default `curve_tolerance=0.01` bounds circular-arc chord error in workspace
-distance units, with depth steps also limited to 5 units. This is an
-approximation tolerance relative to geoh5py's desurveyed path, not a measure of
-survey accuracy. Survey/desurvey boundaries are always included.
-
-A missing or zero end-of-hole depth is treated as unspecified (geoh5py may
-normalize missing depths to zero); the extent is then inferred from sampling
-and survey depths. Without a positive extent the result is collar-only, with
-an empty trace. Missing surveys use geoh5py's default vertical direction with
-a warning when a path is generated. Negative/non-finite depths and sampling
-beyond an explicit positive end of hole are rejected. Reversed and zero-length
-intervals (`from >= to`) are omitted with a warning identifying the hole,
-table, and zero-based source rows. Remaining arrays keep their original
-`source_row` IDs; omitted row IDs and bounds are retained in the table's
-`user_dict["geoh5"]["drillhole"]["omitted_intervals"]`. No bounds are guessed
-or repaired, and the source workspace is unchanged.
-
-The existing `user_dict["geoh5"]` source/display metadata is preserved per
-hole and per leaf dataset. Additional `drillhole` metadata records component
-roles, sampling-table identity, original surveys, survey/extent provenance,
-hole attributes, workspace distance units, and the geometry tolerance.
-The `arrays` dictionary records source array UIDs, names, types, associations,
-and referenced-value maps. Numeric, Boolean, referenced, and text arrays are
-preserved, with companion validity arrays named `<array>__valid` and referenced
-labels named `<array>_names`. Boolean `False` is valid; native numeric/text
-no-data values are distinguished using validity arrays. Duplicate names and
-collisions with geometry-array names are disambiguated; metadata retains the
-original names and UIDs.
-Modern data without a resolvable sampling table are rejected rather than
-silently omitted. Cached legacy arrays that are shorter than their extended
-shared geometry are padded using geoh5py's native no-data conventions.
-PyVista/VTK rejects non-ASCII string arrays; non-ASCII text values and
-referenced labels therefore raise an explicit error rather than being
-transliterated or discarded. JSON source/display metadata can retain Unicode.
-
-```python
-import pyvista as pv
 import geoh5vista
-from geoh5vista.io.drillhole_vtm import save_drillholes, read_drillholes
 
 project = geoh5vista.read_geoh5("project.geoh5")
-hole = project["Drillholes"]["DH-001"]
-assays = hole["intervals"][0]
+print(project.keys())
 
-plotter = pv.Plotter()
-plotter.add_mesh(hole["trace"], color="black")
-plotter.add_mesh(assays, scalars="Au", preference="cell", line_width=5)
-plotter.add_mesh(hole["collar"], color="red", point_size=10)
-plotter.show()
-
-save_drillholes(project["Drillholes"], "drillholes.vtm")
-restored = read_drillholes("drillholes.vtm")
+# Choose a dataset name printed above; drillhole groups are nested MultiBlocks.
+mesh = project["your object name"]
+print(mesh)
+mesh.plot()
 ```
 
-Use `save_drillholes` / `read_drillholes` for VTM persistence: ordinary
-`MultiBlock.save` loses nested container metadata. These helpers pack metadata
-into a root registry without modifying the input and restore it on loading.
-They also support a containing workspace MultiBlock. Extra nested container
-field arrays are rejected rather than silently discarded; leaf field arrays
-are preserved, including Boolean dtypes that VTK otherwise stores as integers.
+Supply a geoh5 file and pick a name from the printed keys. Plotting opens an
+interactive PyVista window and requires a graphical display.
+The [user guide](https://github.com/derek-kinakin/geoh5vista/blob/main/docs/user-guide.md#write-datasets)
+also shows how to create a small workspace from a PyVista dataset.
 
-For a common-line visualization, use
-`drillhole_to_vtk(hole, representation="merged")`,
-`drillholes_to_vtk(group, representation="merged")`, or
-`read_geoh5(path, drillhole_representation="merged")`. This view splits at all
-sampling boundaries, maps interval values to line cells, and places point
-values only at exact observation depths. Validity arrays distinguish gaps
-from valid zero/False values, and point/cell `dh_uid` arrays retain hole
-identity, even for coincident holes. Overlapping valid observations in one
-array or incompatible array definitions across holes raise an error: use
-the composite representation instead.
-Fields sharing a sampling table reuse the same row mapping. Missing observations
-do not overwrite valid overlapping observations; referenced labels follow the
-same validity mask as their codes and remain empty where no valid value is mapped.
-
-Composite export to geoh5 drillholes is not implemented and is explicitly
-rejected. An explicit merged view may be exported as ordinary curves, not as
-a faithful drillhole round trip.
-
-Example Use
------------
+### Write
 
 ```python
-import pyvista as pv
-import geoh5vista
-
-project = geoh5vista.read_geoh5('test_file.geoh5')
-project
+# Use a supported PyVista dataset or MultiBlock from your own workflow.
+geoh5vista.write_geoh5(mesh, "output.geoh5")
 ```
 
-Once the data is loaded as a ``pyvista.MultiBlock`` dataset from ``geoh5vista``,
-that object can be directly used for interactive 3D visualization from PyVista:
+An existing workspace is opened and data is **added**, not replaced.
+Not every PyVista dataset or geoh5 entity can be exported; drillhole
+composites cannot be written back as drillholes.
 
-An interactive scene can be created and manipulated to create a figure.
-First, grab the elements from the project:
+| geoh5 entity | PyVista representation | Read | Write |
+| --- | --- | --- | --- |
+| Workspace | MultiBlock | Yes | Yes |
+| Points | PointSet | Yes | Yes |
+| Curve / Surface | PolyData | Yes | Yes |
+| Grid2D | ImageData | Yes | Yes |
+| Block model | ImageData or StructuredGrid | Yes | Yes |
+| Drillholes | Nested MultiBlock | Yes | No |
+| Slicer / Label | PolyData | Yes | No |
 
-```python
-# Grab a few elements of interest and plot em up!
-vol = project["Block Model"]
-topo = project["Topography"]
-dacite = project["Dacite"]
-```
+For cataloging, selective loading, drillholes, and more examples, see the
+[user guide](https://github.com/derek-kinakin/geoh5vista/blob/main/docs/user-guide.md).
+For detailed conversion rules and limitations, see the
+[conversion reference](https://github.com/derek-kinakin/geoh5vista/blob/main/docs/conversion-reference.md).
 
-Then create a 3D scene with these spatial data and apply a filtering tool from
-PyVista to the volumetric data:
+## Developing geoh5vista
 
-```python
-# Create a plotting window
-p = pv.Plotter(notebook=False)
-# Add our datasets
-p.add_mesh(topo, cmap="gist_earth", opacity=0.5)
-p.add_mesh(dacite, color=dacite.user_dict["gh5_colour"], opacity=0.6)
-# Add the volumetric dataset with a thresholding tool
-p.add_mesh_threshold(vol)
-# Add the bounds axis
-p.show_bounds()
-# Render the scene in a pop out window
-p.show()
-```
+The [developer guide](https://github.com/derek-kinakin/geoh5vista/blob/main/docs/developer-guide.md)
+covers setup, tests, module boundaries, and adding a converter.
+The [test guide](https://github.com/derek-kinakin/geoh5vista/blob/main/tests/README.md)
+describes the test suite. Please report issues on
+[GitHub](https://github.com/derek-kinakin/geoh5vista/issues).
 
-Writing PyVista objects to a Geoh5 file can be as simple as:
-
-```python
-
-# Write a single object to geoh5
-geoh5vista.write_geoh5(topo, "new_gh5_topo_file.geoh5")
-
-# Write a multiblock to geoh5
-new_project = pv.MultiBlock()
-new_project["Topo"] = topo
-new_project["Dacite"] = dacite
-
-geoh5vista.write_geoh5(new_project, "new_project.geoh5")
-```
-
-Writing preserves the input coordinate values without reducing float64 points
-to float32. Use float64 coordinates for UTM or mine-grid geometry that needs
-sub-metre accuracy: at a northing of 5.5 million metres, float32 coordinates are
-spaced 0.5 m apart. Writing float32 inputs cannot recover precision already lost.
-For mixed-cell datasets, only cells matching the first cell's type are exported.
-
-Earlier versions could round PolyData coordinates to float32 during writing,
-even though the resulting geoh5 vertices were stored as float64. Affected files
-must be re-exported from the original full-precision geometry to recover accuracy.
+The project is inspired by [omfvista](https://github.com/OpenGeoVis/omfvista).

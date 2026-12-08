@@ -12,7 +12,10 @@ pixi.lock
 assets/
 build/
 dist/
-docs/
+docs/*
+!docs/user-guide.md
+!docs/developer-guide.md
+!docs/conversion-reference.md
 examples/
 archive/
 src/geoh5vista.egg-info/

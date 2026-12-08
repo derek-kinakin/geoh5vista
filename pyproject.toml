@@ -50,6 +50,7 @@ packages = ["src/geoh5vista"]
 include = [
   "src/geoh5vista",
   "tests",
+  "docs",
   "README.md",
   "CHANGELOG.md",
   "LICENSE",

@@ -1,7 +1,7 @@
 # geoh5vista
 
-Converts geoh5 (GEOSCIENCE ANALYST) files to and from PyVista. The README is
-the detailed reference for conversion rules.
+Converts geoh5 (GEOSCIENCE ANALYST) files to and from PyVista. See
+`docs/conversion-reference.md` for detailed conversion rules.
 
 General geoh5 format knowledge lives in the geoh5-ai repo
 (https://github.com/derek-kinakin/geoh5-ai-skill, local clone
