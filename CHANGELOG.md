@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.13.1 - 2026-12-08
+
+- Restructured the README around separate user and developer paths, with
+  dedicated user, developer, and conversion-reference guides.
+- Corrected outdated documentation and included the guides in source
+  distributions. Library behavior is unchanged.
+
 ## 0.13.0 - 2026-11-04
 
 - Added `read_workspace_hierarchy(path)` and exported `HierarchyEntity` and
