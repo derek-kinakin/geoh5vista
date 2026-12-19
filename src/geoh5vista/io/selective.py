@@ -250,10 +250,13 @@ def _load_concatenator(
     ]
     result = {}
     for uid in sorted(uids, key=str):
-        attributes = records[uid].copy()
-        type_uid = _uuid(attributes.pop("Object Type ID"))
-        attributes["Name"] = attributes["Name"].replace("\u2044", "/")
+        attributes = {
+            INV_KEY_MAP.get(key, key): value for key, value in records[uid].items()
+        }
+        type_uid = _uuid(attributes.pop("object_type_id"))
+        attributes["name"] = attributes["name"].replace("\u2044", "/")
         attributes["parent"] = group
+        attributes["surveys"] = group.fetch_values(uid, "surveys")
         hole = group.workspace.create_entity(
             ObjectBase, entity=attributes,
             entity_type=concatenated_object_type(project_group(source), str(type_uid)),
@@ -265,9 +268,12 @@ def _load_concatenator(
         for key, value in records[uid].items():
             if not key.startswith("Property:"):
                 continue
-            attrs = records[_uuid(value)].copy()
-            type_uid = _uuid(attrs.pop("Type ID"))
-            attrs["Name"] = attrs["Name"].replace("\u2044", "/")
+            attrs = {
+                INV_KEY_MAP.get(key, key): item
+                for key, item in records[_uuid(value)].items()
+            }
+            type_uid = _uuid(attrs.pop("type_id"))
+            attrs["name"] = attrs["name"].replace("\u2044", "/")
             attrs["parent"] = hole
             child = group.workspace.create_entity(
                 Data, entity=attrs,

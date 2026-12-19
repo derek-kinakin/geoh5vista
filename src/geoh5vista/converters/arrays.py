@@ -7,13 +7,13 @@ from typing import Final
 import numpy as np
 import pyvista
 from geoh5py.data.boolean_data import BooleanData
-from geoh5py.data.colour import Colour
 from geoh5py.data.float_data import FloatData
 from geoh5py.data.integer_data import IntegerData
 from geoh5py.data.referenced_data import ReferencedData
 from geoh5py.objects.block_model import BlockModel
 from geoh5py.objects.drillhole import Drillhole
 from geoh5py.objects.object_base import ObjectBase
+from geoh5py.objects.surface import Surface
 
 from ..constants import DATASKIP
 
@@ -270,11 +270,10 @@ _XYZ_SUFFIXES: Final[tuple[str, ...]] = ("x", "y", "z")
 
 
 def _is_colour_array(values: np.ndarray, output: ObjectBase | None = None) -> bool:
-    """Return True for RGB/RGBA arrays (unsigned 8-bit, 3 or 4 columns) the entity can store as colour."""
+    """Identify RGB/RGBA arrays exported as native colour rather than components."""
     if not (values.ndim == 2 and values.shape[1] in (3, 4) and values.dtype == np.uint8):
         return False
-    allowed_parents = getattr(Colour, "_allowed_parent", None)
-    return output is None or allowed_parents is None or type(output).__name__ in allowed_parents
+    return not isinstance(output, Surface)
 
 
 def _split_components(name: str, values: np.ndarray) -> list[tuple[str, np.ndarray]]:
@@ -295,6 +294,8 @@ def _split_components(name: str, values: np.ndarray) -> list[tuple[str, np.ndarr
 
 
 def _array_data_type(values: np.ndarray) -> str:
+    if np.issubdtype(values.dtype, np.bool_):
+        return "INTEGER"
     if np.issubdtype(values.dtype, np.floating):
         return "FLOAT"
     if np.issubdtype(values.dtype, np.integer):
@@ -315,6 +316,8 @@ def _add_array_to_geoh5(output: ObjectBase, name: str, values: np.ndarray, assoc
 
     for component_name, component in _split_components(name, values):
         data_type = _array_data_type(component)
+        if np.issubdtype(component.dtype, np.bool_):
+            component = component.astype(np.int32)
         if data_type == "REFERENCED":
             data_dict = _value_map_from_values(component)
             data_dict_inverted = {v: k for k, v in data_dict.items()}

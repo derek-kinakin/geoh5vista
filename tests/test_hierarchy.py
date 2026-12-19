@@ -150,6 +150,7 @@ def test_snapshot_keeps_organizational_groups_and_unsupported_objects(tmp_path, 
         )
         empty = ContainerGroup.create(workspace, uid=UUID(int=30), name="empty")
         expected = [root_uid, folder.uid, points.uid, nested.uid, unsupported.uid, empty.uid]
+        expected_names = [entity.name for entity in (folder, points, nested, unsupported)]
         folder_uid, nested_uid, unsupported_uid, empty_uid = (
             folder.uid, nested.uid, unsupported.uid, empty.uid,
         )
@@ -172,7 +173,7 @@ def test_snapshot_keeps_organizational_groups_and_unsupported_objects(tmp_path, 
     assert snapshot.node(unsupported_uid).parent_uid == str(nested_uid)
     assert [node.uid for node in snapshot.descendants(folder_uid)] == list(map(str, expected[2:5]))
     assert snapshot.children(empty_uid) == ()
-    assert all(node.name == "same" for node in snapshot.nodes[1:5])
+    assert [node.name for node in snapshot.nodes[1:5]] == expected_names
 
 
 @pytest.mark.parametrize("version", [1.0, 2.0, 2.1])

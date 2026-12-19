@@ -7,6 +7,7 @@ from pathlib import Path
 from geoh5py.workspace import Workspace
 from geoh5py.objects.surface import Surface
 
+from geoh5vista import read_geoh5_entities
 from geoh5vista.surface import (
     surface_geom_to_vtk,
     surface_to_vtk,
@@ -143,6 +144,59 @@ def test_surface_to_vtk_no_data_does_not_raise(tmp_path: Path):
     assert result.n_points == len(VERTICES)
 
 
+def test_referenced_cell_labels_full_selective_and_export(tmp_path: Path):
+    source = tmp_path / "referenced.geoh5"
+    output = tmp_path / "export.geoh5"
+    labels = ["A label longer than twenty-five characters", "Second category"]
+    codes = np.array([2, 1])
+    with Workspace.create(source) as ws:
+        surface = Surface.create(ws, vertices=VERTICES, cells=CELLS)
+        surface.add_data({
+            "rock": {
+                "type": "referenced", "association": "CELL", "values": codes,
+                "value_map": {0: "Unknown", 1: labels[0], 2: labels[1]},
+            }
+        })
+        uid = surface.uid
+
+    with Workspace(source) as ws:
+        full = surface_to_vtk(ws.get_entity(uid)[0])
+    selected = read_geoh5_entities(source, uid)[0]
+    for mesh in (full, selected):
+        np.testing.assert_array_equal(mesh.cell_data["rock"], codes)
+        np.testing.assert_array_equal(mesh.cell_data["rock_names"], labels[::-1])
+    with Workspace.create(output) as ws:
+        exported = vtk_to_surface(full, ws, "exported")
+        exported_uid = exported.uid
+    with Workspace(output) as ws:
+        exported = ws.get_entity(exported_uid)[0]
+        assert exported.get_data("rock")[0].association.name == "CELL"
+        np.testing.assert_array_equal(exported.get_data("rock")[0].values, codes)
+        names = exported.get_data("rock_names")[0]
+        assert names.association.name == "CELL"
+        np.testing.assert_array_equal(names.value_map.map_values(names.values), labels[::-1])
+
+
+@pytest.mark.parametrize("selective", [False, True])
+def test_referenced_cell_unicode_labels_raise(tmp_path: Path, selective: bool):
+    path = tmp_path / "unicode.geoh5"
+    with Workspace.create(path) as ws:
+        surface = Surface.create(ws, vertices=VERTICES, cells=CELLS)
+        surface.add_data({
+            "rock": {
+                "type": "referenced", "association": "CELL", "values": np.array([1, 1]),
+                "value_map": {0: "Unknown", 1: "caf\u00e9"},
+            }
+        })
+        uid = surface.uid
+    with pytest.raises(UnicodeEncodeError):
+        if selective:
+            read_geoh5_entities(path, uid)
+        else:
+            with Workspace(path) as ws:
+                surface_to_vtk(ws.get_entity(uid)[0])
+
+
 # ---------------------------------------------------------------------------
 # vtk_geom_to_surface — geometry write (VTK → geoh5 direction)
 # ---------------------------------------------------------------------------
@@ -213,7 +267,7 @@ def test_vtk_to_surface_splits_normals_into_components(tmp_path: Path):
 
 
 def test_vtk_to_surface_splits_uint8_rgb_into_components(tmp_path: Path):
-    """geoh5 Surfaces cannot hold colour data, so RGB is written per component."""
+    """Preserve the established Surface RGB component export."""
     mesh = pyvista.make_tri_mesh(VERTICES, CELLS)
     rgb = np.array([[255, 0, 0], [0, 255, 0], [0, 0, 255], [10, 20, 30]], dtype=np.uint8)
     mesh.point_data["RGB"] = rgb
@@ -224,6 +278,16 @@ def test_vtk_to_surface_splits_uint8_rgb_into_components(tmp_path: Path):
             data = result.get_data(f"RGB_{axis}")[0]
             assert data.association.name == "VERTEX"
             np.testing.assert_array_equal(data.values, rgb[:, i])
+
+
+def test_vtk_to_surface_exports_boolean_arrays_as_integers(tmp_path: Path):
+    mesh = pyvista.make_tri_mesh(VERTICES, CELLS)
+    mesh.cell_data["valid"] = np.array([True, False])
+    with Workspace.create(tmp_path / "boolean.geoh5") as ws:
+        result = vtk_to_surface(mesh, ws, "boolean")
+        data = result.get_data("valid")[0]
+        assert data.association.name == "CELL"
+        np.testing.assert_array_equal(data.values, [1, 0])
 
 
 def test_vtk_to_surface_splits_generic_multicomponent_array(tmp_path: Path):

@@ -147,6 +147,7 @@ def test_drillhole_groups_and_children(tmp_path, version):
     with Workspace(path, version=version) as ws:
         group = DrillholeGroup.create(ws, name="Holes")
         holes = []
+        names = {}
         for value in (2, 1):
             hole = Drillhole.create(
                 ws,
@@ -167,6 +168,7 @@ def test_drillhole_groups_and_children(tmp_path, version):
                 }
             )
             holes.append(hole.uid)
+            names[str(hole.uid)] = hole.name
         group_uid = str(group.uid)
     records = catalog_geoh5(path)
     assert [item.uid for item in records] == [group_uid, *sorted(map(str, holes))]
@@ -176,7 +178,7 @@ def test_drillhole_groups_and_children(tmp_path, version):
     )
     for item in records[1:]:
         assert item.parent_uid == group_uid
-        assert item.name == "A/B"
+        assert item.name == names[item.uid]
         assert item.entity_type == (
             "Drillhole" if version == 1 else "ConcatenatedDrillhole"
         )

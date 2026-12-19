@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.14.0 - 2026-12-19
+
+- Raised the minimum geoh5py version to 0.14.0.
+- Removed the global geoh5py reader patch for missing concatenated data arrays,
+  which are now handled upstream. Full workspace reads no longer emit the
+  patch's missing-array warning; selective reads still emit their own warning.
+- Updated entity naming and selective drillhole reconstruction for geoh5py
+  0.14, and export Boolean VTK arrays as integer 0/1 channels.
+
 ## 0.13.1 - 2026-12-08
 
 - Restructured the README around separate user and developer paths, with

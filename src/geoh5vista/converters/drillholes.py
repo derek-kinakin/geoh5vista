@@ -395,8 +395,9 @@ def drillhole_to_vtk(
         raise ValueError(f"Invalid collar for drillhole {hole.name!r}.")
     tables = _tables(hole)
     surveys = hole.surveys
-    # The public surveys getter synthesizes a vertical survey when storage is absent.
     inferred_survey = hole._surveys is None
+    if isinstance(hole, ConcatenatedDrillhole) and hole.on_file:
+        inferred_survey = hole.concatenator.fetch_values(hole, "surveys") is None
     if (
         surveys.ndim != 2
         or surveys.shape[1] != 3

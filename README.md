@@ -8,7 +8,7 @@ for 3D visualization and processing, and write supported datasets back to geoh5.
 
 ### Install
 
-Requires Python 3.12 or newer; geoh5py may further constrain compatible
+Requires Python 3.12 or newer and geoh5py 0.14.0 or newer; geoh5py may further constrain compatible
 Python and dependency versions.
 
 ```shell

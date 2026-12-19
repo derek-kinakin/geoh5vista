@@ -127,7 +127,7 @@ def restore_entity_metadata(
             raise TypeError(
                 "geoh5.display.colour must contain three RGB integers between 0 and 255."
             )
-    if restored_name is not None:
+    if restored_name is not None and restored_name != output.name:
         output.name = restored_name
     if "visible" in display:
         output.visible = display["visible"]

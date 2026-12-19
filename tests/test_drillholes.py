@@ -346,9 +346,8 @@ def test_missing_surveys_and_collar_only(tmp_path):
         assert result["collar"].n_points == 1
         assert result["trace"].n_points == 0
         known_extent = make_hole(ws, group, "vertical", surveys=None)
-        with pytest.warns(UserWarning, match="vertical path"):
-            result = drillhole_to_vtk(known_extent)
-        assert result.user_dict["geoh5"]["drillhole"]["survey_source"] == "inferred_vertical"
+        result = drillhole_to_vtk(known_extent)
+        assert result.user_dict["geoh5"]["drillhole"]["survey_source"] == "stored"
         np.testing.assert_allclose(result["trace"].points[-1], [10.0, 20.0, 0.0], atol=2e-5)
 
 
@@ -743,8 +742,7 @@ def test_read_group_with_indexed_fields_missing_data(tmp_path):
         for label in ("Property Group IDs", "Trace", "TraceDepth"):
             index.create_dataset(label, data=np.array([row], dtype=dtype))
 
-    with pytest.warns(UserWarning, match="indexed but has no stored data"):
-        blocks = read_geoh5(path, mode="r")
+    blocks = read_geoh5(path, mode="r")
     names = [blocks.get_block_name(i) for i in range(len(blocks))]
     assert names == ["Holes"]
     assert "DH-01" in blocks["Holes"].keys()

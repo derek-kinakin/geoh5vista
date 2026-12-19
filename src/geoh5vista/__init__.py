@@ -5,7 +5,6 @@ from importlib import import_module
 from importlib.metadata import PackageNotFoundError, version
 from typing import TYPE_CHECKING
 
-from .compat import patch_missing_concatenated_data
 from .io.catalog import catalog_geoh5
 from .io.hierarchy import read_workspace_hierarchy
 from .models import EntityMetadata, HierarchyEntity, WorkspaceHierarchy
@@ -15,8 +14,6 @@ if TYPE_CHECKING:
     from .io.readers import read_geoh5
     from .io.selective import read_geoh5_entities
     from .io.writers import write_geoh5
-
-patch_missing_concatenated_data()
 
 try:
     __version__ = version("geoh5vista")

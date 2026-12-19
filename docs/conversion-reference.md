@@ -166,6 +166,11 @@ become `<name>_x`, `<name>_y` and `<name>_z`; other widths use `<name>_0`,
 geoh5 colour data on entities that support it (Points, Curve, Grid2D,
 BlockModel); on Surfaces they are split into components like other arrays.
 Split components are not recombined on import.
+Boolean VTK arrays are exported as integer values 0 and 1.
+
+Referenced cell arrays import as numeric codes and a separate `<name>_names`
+label array. Export writes these as separate channels rather than reconstructing
+the original value map. VTK string arrays reject non-ASCII labels.
 
 Geoh5 Entity Metadata Support
 -------------------
@@ -360,8 +365,8 @@ Independent interval/depth tables, referenced value maps, string/Boolean
 channels, Visual Parameters, source IDs, own visibility, and workspace distance
 units are retained through the existing drillhole converters. Selecting a group
 includes all its holes, while multiple hole UID selections read only those holes.
-Missing indexed payloads produce warnings and are treated as absent, consistent
-with the existing compatibility reader; missing surveys retain the converter's
+Missing indexed payloads produce warnings and are treated as absent by the
+selective reader; missing surveys retain the converter's
 vertical-default policy and provenance. Invalid slice bounds, duplicate indices,
 overlap with unrelated holes, and missing required records raise errors.
 

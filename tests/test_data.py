@@ -81,6 +81,18 @@ def test_restore_entity_metadata_explicit_name(tmp_path: Path):
         assert target.name == "explicit"
 
 
+def test_restore_entity_metadata_preserves_existing_name(tmp_path: Path):
+    mesh = pyvista.PointSet(VERTICES)
+    mesh.user_dict["geoh5"] = {
+        "schema_version": 1,
+        "display": {"name": "target"},
+    }
+    with Workspace.create(tmp_path / "same-name.geoh5") as ws:
+        target = Points.create(workspace=ws, name="target", vertices=VERTICES)
+        restore_entity_metadata(target, mesh)
+        assert target.name == "target"
+
+
 @pytest.mark.parametrize(
     ("metadata", "expected_visible"),
     [
