@@ -8,9 +8,71 @@ import pyvista
 from geoh5py.objects.points import Points
 from geoh5py.workspace import Workspace
 
-from geoh5vista.data import add_entity_metadata, restore_entity_metadata
+from geoh5vista.data import (
+    add_data_to_geoh5,
+    add_entity_metadata,
+    create_value_map,
+    get_data_type,
+    get_vtk_array_association,
+    restore_entity_metadata,
+)
 
 VERTICES = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], dtype=float)
+
+
+def test_get_vtk_array_association():
+    mesh = pyvista.PolyData(VERTICES, lines=np.array([2, 0, 1]))
+    mesh.point_data["shared"] = [1, 2]
+    mesh.cell_data["shared"] = [3]
+    mesh.cell_data["cell"] = [4]
+
+    assert get_vtk_array_association(mesh, "shared") == "VERTEX"
+    assert get_vtk_array_association(mesh, "cell") == "CELL"
+    assert get_vtk_array_association(mesh, "missing") is None
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        (np.array([1.0, 2.0]), "FLOAT"),
+        (np.array([1, 2]), "INTEGER"),
+        (np.array(["a", "b"]), "REFERENCED"),
+        (np.array([True, False]), "FLOAT"),
+        (np.array([1 + 2j, 2 + 3j]), "FLOAT"),
+    ],
+)
+def test_get_data_type_compatibility(values, expected):
+    mesh = pyvista.PointSet(VERTICES)
+    mesh.point_data["values"] = values
+    assert get_data_type(mesh, "values") == expected
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        (["zebra", "apple"], {0: "Unknown", 1: "apple", 2: "zebra"}),
+        (["Unknown", "apple"], {0: "Unknown", 1: "apple"}),
+    ],
+)
+def test_create_value_map_strings(values, expected):
+    mesh = pyvista.PointSet(VERTICES)
+    mesh.point_data["labels"] = values
+    assert create_value_map(mesh, "labels") == expected
+
+
+@pytest.mark.parametrize("labels", [["zebra", "apple"], ["Unknown", "apple"]])
+def test_export_boolean_and_referenced_arrays(tmp_path: Path, labels):
+    mesh = pyvista.PointSet(VERTICES)
+    mesh.point_data["flags"] = [True, False]
+    mesh.point_data["labels"] = labels
+    with Workspace.create(tmp_path / "arrays.geoh5") as ws:
+        target = Points.create(workspace=ws, name="target", vertices=VERTICES)
+        add_data_to_geoh5(target, mesh)
+        flags = target.get_data("flags")[0]
+        referenced = target.get_data("labels")[0]
+        assert flags.values.dtype.kind in "iu"
+        np.testing.assert_array_equal(flags.values, [1, 0])
+        np.testing.assert_array_equal(referenced.value_map.map_values(referenced.values), labels)
 
 
 @pytest.mark.parametrize("visible", [True, False])

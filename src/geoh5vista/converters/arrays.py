@@ -186,7 +186,7 @@ def add_data_to_vtk_grid(
     return output
 
 
-def get_vtk_array_association(data: pyvista.DataSet, name: str) -> str:
+def get_vtk_array_association(data: pyvista.DataSet, name: str) -> str | None:
     """Determine if a VTK array should be assigned to 'VERTEX' or 'CELL'
     for writing to geoh5.
 
@@ -199,11 +199,11 @@ def get_vtk_array_association(data: pyvista.DataSet, name: str) -> str:
 
     Returns
     -------
-        str
-            The determined association: 'VERTEX' or 'CELL'.
+    str | None
+        'VERTEX' for point data, 'CELL' for cell data, or None if absent.
+        Point data takes precedence when both contain the name.
 
     """
-    # Placeholder logic; replace with actual determination logic
     if name in data.point_data:
         return "VERTEX"
     elif name in data.cell_data:
@@ -220,6 +220,12 @@ def create_value_map(data: pyvista.DataSet, name: str) -> dict:
     data : pyvista.DataSet
         The VTK data object containing the array.
     name : str
+        The name of the array.
+
+    Returns
+    -------
+    dict
+        The unique values mapped from integer keys, with 'Unknown' at key 0.
     """
     return _value_map_from_values(data[name])
 
@@ -251,19 +257,15 @@ def get_data_type(data: pyvista.DataSet, name: str) -> str:
 
     Returns
     -------
-        str
-            The determined data type: 'float', 'int', or 'referenced'.
+    str
+        'FLOAT', 'INTEGER', or 'REFERENCED'. Boolean and unrecognized
+        types return 'FLOAT' for compatibility.
 
     """
     array = data[name]
-    if np.issubdtype(array.dtype, np.floating): # Float data type
+    if np.issubdtype(array.dtype, np.bool_):
         return "FLOAT"
-    elif np.issubdtype(array.dtype, np.integer): # Integer data type
-        return "INTEGER"
-    elif np.issubdtype(array.dtype, np.str_): # String data type (for referenced data)
-        return "REFERENCED"
-    else:
-        return "FLOAT"
+    return _array_data_type(array)
 
 
 _XYZ_SUFFIXES: Final[tuple[str, ...]] = ("x", "y", "z")
