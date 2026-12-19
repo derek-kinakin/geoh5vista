@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.14.1 - 2026-12-19
+
+- Preserve native Boolean channels as Boolean VTK arrays on import, including
+  grid cell ordering; Boolean VTK arrays still export as integer channels.
+- Correct orthogonality checks for negative dot products.
+- Remove unused Slicer parsers and consolidate array helper logic while
+  preserving existing public imports.
+
 ## 0.14.0 - 2026-12-19
 
 - Raised the minimum geoh5py version to 0.14.0.
