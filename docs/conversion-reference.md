@@ -166,7 +166,10 @@ become `<name>_x`, `<name>_y` and `<name>_z`; other widths use `<name>_0`,
 geoh5 colour data on entities that support it (Points, Curve, Grid2D,
 BlockModel); on Surfaces they are split into components like other arrays.
 Split components are not recombined on import.
-Boolean VTK arrays are exported as integer values 0 and 1.
+Native Boolean channels on ordinary objects now import as Boolean point or
+cell arrays, without a redundant `<name>_names` label array. Boolean VTK arrays
+are exported as integer channels containing 0 and 1, not native BooleanData,
+so native Boolean type is not preserved on export.
 
 Referenced cell arrays import as numeric codes and a separate `<name>_names`
 label array. Export writes these as separate channels rather than reconstructing

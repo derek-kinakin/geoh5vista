@@ -43,9 +43,9 @@ FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
 def add_data_to_vtk(output: pyvista.DataSet, entity: ObjectBase) -> pyvista.DataSet:
     """Transfer data from a geoh5py entity to a VTK object.
 
-    Data is added as point or cell arrays. For ``ReferencedData``, a
-    companion array with the string representation of the values is also
-    added.
+    Data is added as point or cell arrays. Boolean channels are imported as
+    boolean arrays. Other ``ReferencedData`` also gets a companion array
+    with the string representation of the values.
 
     Parameters
     ----------
@@ -70,6 +70,13 @@ def add_data_to_vtk(output: pyvista.DataSet, entity: ObjectBase) -> pyvista.Data
             if data.values is None:
                 continue
             if isinstance(data, BooleanData):
+                values = np.asarray(data.values, dtype=bool)
+                if data.association.name == "VERTEX":
+                    output.point_data[f] = values
+                elif data.association.name == "CELL":
+                    output.cell_data[f] = values
+                else:
+                    output[f] = values
                 continue
             if isinstance(data, ReferencedData):
                 data_value_map = data.value_map
@@ -175,7 +182,9 @@ def add_data_to_vtk_grid(
 
         values_vtk = values_3d.flatten(order="F")
 
-        if isinstance(data, ReferencedData):
+        if isinstance(data, BooleanData):
+            output.cell_data[f] = np.asarray(values_vtk, dtype=bool)
+        elif isinstance(data, ReferencedData):
             data_value_map = data.value_map
             output[f] = values_vtk
             if data_value_map is not None:
