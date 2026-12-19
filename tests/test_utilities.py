@@ -3,7 +3,27 @@
 import numpy as np
 import pytest
 
-from geoh5vista.utilities import normalize_visibility
+from geoh5vista.utilities import check_orthogonal, normalize_visibility
+
+
+@pytest.mark.parametrize(
+    ("axis_v", "expected"),
+    [
+        (np.array([0.0, 1.0, 0.0]), True),
+        (np.array([1e-3, 1.0, 0.0]), False),
+        (np.array([-1e-3, 1.0, 0.0]), False),
+        (np.array([0.999e-6, 1.0, 0.0]), True),
+        (np.array([1e-6, 1.0, 0.0]), False),
+        (np.array([1.001e-6, 1.0, 0.0]), False),
+    ],
+)
+def test_check_orthogonal_uses_absolute_dot_product_tolerance(axis_v, expected):
+    axes = (
+        np.array([1.0, 0.0, 0.0]),
+        axis_v,
+        np.array([0.0, 0.0, 1.0]),
+    )
+    assert check_orthogonal(*axes) is expected
 
 
 @pytest.mark.parametrize(
