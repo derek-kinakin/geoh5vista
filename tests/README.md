@@ -4,26 +4,30 @@ This directory contains unit tests for the geoh5vista library.
 
 ## Structure
 
-Tests remain organized as flat modules following the pytest convention.
-Entity conversion tests cover the canonical `geoh5vista.converters` modules
-through their backwards-compatible imports; file-reading tests cover
-`geoh5vista.io` through the public API.
+Tests are flat modules following the pytest convention. They import the
+package root or the canonical `geoh5vista.io` and `geoh5vista.converters`
+modules, never the deprecated top-level compatibility modules; only
+`test_imports.py` imports those, to check their deprecation warnings.
+Deprecation warnings raised from inside `geoh5vista` fail the run.
 
-- `test_imports.py` - Canonical package boundaries, lightweight imports, and compatibility re-exports
+Package boundaries and discovery:
+
+- `test_imports.py` - Package boundaries, lightweight imports, and deprecated compatibility modules
 - `test_models.py` - Detached hierarchy records, lookup, traversal, and validation
 - `test_catalog.py` - Metadata-only discovery and its no-payload/no-VTK contract
 - `test_hierarchy.py` - Shared native hierarchy, root aliases, and rootless forests
 - `test_selective.py` - Selected payload loading and resource ownership
-- `test_blockmodel.py` - Tests for blockmodel module
-- `test_curve.py` - Tests for curve module
-- `test_data.py` - Tests for data module
-- `test_drillholes.py` - Tests for drillholes module
-- `test_grid2d.py` - Tests for grid2d module
-- `test_points.py` - Tests for points module
-- `test_slicer.py` - Tests for slicer module
-- `test_surface.py` - Tests for surface module
-- `test_utilities.py` - Tests for utilities module
-- `test_wrapper.py` - Tests for wrapper module
+- `test_visibility.py` - Stored entity visibility versus per-view visibility
+
+Conversion (`geoh5vista.converters`):
+
+- `test_points.py`, `test_curve.py`, `test_surface.py`, `test_grid2d.py`,
+  `test_blockmodel.py`, `test_label.py`, `test_slicer.py` - Per-entity converters
+- `test_drillholes.py` - Drillhole geometry, sampling, and VTM persistence (`io.drillhole_vtm`)
+- `test_data.py` - Array transfer (`converters.arrays`) and metadata (`converters.metadata`)
+- `test_boolean_conversion.py` - Boolean channel import and integer export across entity types
+- `test_wrapper.py` - Dispatch (`converters.dispatch`) and workspace read/write (`io.readers`, `io.writers`)
+- `test_utilities.py` - Helpers in `geoh5vista.utilities`
 
 ## Running Tests
 
@@ -50,22 +54,30 @@ Follow these guidelines:
 1. **Use descriptive test names** - Start with `test_` prefix
 2. **Group related tests** - Keep related conversion cases together
 3. **Keep tests focused** - Assert the relevant geometry, data, or metadata
-4. **Use fixtures for setup** - For complex setup, consider adding conftest.py later
+4. **Use fixtures for setup** - Share common setup through `conftest.py`
 5. **Test both success and failure paths** - Include tests for error conditions
+6. **Import canonical modules** - Never import a deprecated top-level module outside `test_imports.py`
 
 ### Example
 
 ```python
-def test_conversion_to_pyvista_returns_mesh():
-    """Test that conversion returns a valid PyVista mesh."""
-    # Arrange
-    geoh5_object = ...
+import numpy as np
+import pyvista as pv
+from geoh5py.objects import Points
+from geoh5py.workspace import Workspace
 
-    # Act
-    mesh = convert_to_pyvista(geoh5_object)
+from geoh5vista.converters.points import points_to_vtk
 
-    # Assert
-    assert isinstance(mesh, pv.PolyData)
+
+def test_points_to_vtk_returns_pointset():
+    with Workspace() as workspace:
+        vertices = np.array([[0.0, 0.0, 0.0], [1.0, 2.0, 3.0]])
+        points = Points.create(workspace, vertices=vertices)
+
+        mesh = points_to_vtk(points)
+
+    assert isinstance(mesh, pv.PointSet)
+    np.testing.assert_allclose(mesh.points, vertices)
 ```
 
 ## Test Data

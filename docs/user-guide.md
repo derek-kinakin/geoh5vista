@@ -89,7 +89,3 @@ export only cells matching the first cell's type. See
 [writing and coordinate precision](conversion-reference.md#writing-and-coordinate-precision)
 and the [supported-entity table](conversion-reference.md#current-status-of-supported-geoh5-entities)
 before exporting.
-
-More scripts are available in the repository's
-[script examples](https://github.com/derek-kinakin/geoh5vista/tree/main/script_examples);
-some depend on specific external files.

@@ -45,13 +45,6 @@ For lower-level operations, use these canonical modules:
 | `geoh5vista.converters.metadata` | PyVista source/display metadata attachment and restoration |
 | `geoh5vista.models` | Detached catalog and native hierarchy records |
 
-Existing imports from `geoh5vista.wrapper`, `geoh5vista.data`,
-`geoh5vista.catalog`, `geoh5vista.hierarchy`, `geoh5vista.selective`, and
-the top-level entity modules remain supported as compatibility re-exports.
-Public function names, defaults, conversion results, visibility policy, and
-drillhole nesting are unchanged. New internal code imports the canonical
-modules rather than compatibility modules.
-
 Importing `geoh5vista.io`, `geoh5vista.converters`, or metadata-discovery
 modules does not import PyVista/VTK. Converter exports at the package root
 remain lazy; importing a concrete conversion or payload-loading module loads
@@ -61,6 +54,24 @@ The [conversion reference](conversion-reference.md) documents the behavior
 these modules must preserve, including native hierarchy, visibility, array
 associations, and entity-specific geometry. Native hierarchy and visualization
 nesting are distinct; drillhole components are generated representations.
+
+### Deprecated module paths
+
+The top-level compatibility modules below re-export the canonical
+implementations, emit a `DeprecationWarning` on import, and will be removed in
+0.17. Function names, defaults, and behavior are unchanged; only the import
+path moves. Library code must import the canonical modules; the test suite
+turns deprecation warnings raised from inside `geoh5vista` into errors.
+
+| Deprecated module | Replacement |
+|-------------------|-------------|
+| `geoh5vista.blockmodel`, `curve`, `grid2d`, `label`, `points`, `slicer`, `surface` | `geoh5vista.converters.<same name>` |
+| `geoh5vista.data` | `geoh5vista.converters.arrays` (array transfer); `geoh5vista.converters.metadata` (`add_entity_metadata`, `restore_entity_metadata`) |
+| `geoh5vista.drillholes` | `geoh5vista.converters.drillholes` (`drillhole_to_vtk`, `drillholes_to_vtk`); `geoh5vista.io.drillhole_vtm` (`save_drillholes`, `read_drillholes`) |
+| `geoh5vista.catalog` | Package root or `geoh5vista.io.catalog` (`catalog_geoh5`); `geoh5vista.models` (`EntityMetadata`) |
+| `geoh5vista.hierarchy` | `geoh5vista.io.hierarchy` |
+| `geoh5vista.selective` | Package root or `geoh5vista.io.selective` (`read_geoh5_entities`) |
+| `geoh5vista.wrapper` | Package root, or `geoh5vista.converters.dispatch` (`geoh5wrap`, `vtkwrap`), `geoh5vista.io.readers` (`read_geoh5`), `geoh5vista.io.writers` (`write_geoh5`) |
 
 ## Adding a converter
 

@@ -1,5 +1,16 @@
 # Release notes
 
+## Unreleased
+
+- Deprecated the top-level compatibility modules `geoh5vista.blockmodel`,
+  `curve`, `data`, `drillholes`, `grid2d`, `label`, `points`, `slicer`,
+  `surface`, `catalog`, `hierarchy`, `selective`, and `wrapper`. Importing them
+  now emits a `DeprecationWarning`; they will be removed in 0.17. Import from
+  the package root or the canonical `geoh5vista.io` and
+  `geoh5vista.converters` modules instead; see the
+  [migration table](docs/developer-guide.md#deprecated-module-paths).
+  Behavior is otherwise unchanged.
+
 ## 0.14.1 - 2026-12-19
 
 - Preserve native Boolean channels as Boolean VTK arrays on import, including
