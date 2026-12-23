@@ -22,9 +22,9 @@ from geoh5py.objects import (
 from geoh5py.workspace import Workspace
 
 from geoh5vista import catalog_geoh5, geoh5wrap, read_geoh5
-from geoh5vista.data import add_entity_metadata
+from geoh5vista.converters.dispatch import GEOH5WRAPPERS, entities_to_vtk
+from geoh5vista.converters.metadata import add_entity_metadata
 from geoh5vista.visibility import entity_visibility, project_group, stored_visibility
-from geoh5vista.wrapper import GEOH5WRAPPERS, entities_to_vtk
 
 
 def _key(uid):

@@ -1,13 +1,14 @@
 """Tests for the points module."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 import pyvista
-from pathlib import Path
-from geoh5py.workspace import Workspace
 from geoh5py.objects.points import Points
+from geoh5py.workspace import Workspace
 
-from geoh5vista.points import (
+from geoh5vista.converters.points import (
     points_geom_to_vtk,
     points_to_vtk,
     vtk_geom_to_points,
@@ -144,7 +145,7 @@ def test_round_trip_geometry(tmp_path: Path):
 
 
 def test_vtk_to_points_writes_uint8_rgb_as_colour_and_splits_vectors(tmp_path: Path):
-    from geoh5vista.points import vtk_to_points
+    from geoh5vista.converters.points import vtk_to_points
 
     mesh = pyvista.PolyData(VERTICES)
     rgb = np.array([[255, 0, 0], [0, 255, 0], [0, 0, 255], [10, 20, 30]], dtype=np.uint8)

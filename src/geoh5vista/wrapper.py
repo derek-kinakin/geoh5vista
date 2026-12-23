@@ -1,6 +1,14 @@
 """Compatibility imports for file I/O and converter dispatch."""
 
+import warnings
 from typing import Final
+
+warnings.warn(
+    "geoh5vista.wrapper is deprecated; use geoh5vista.converters.dispatch, "
+    "geoh5vista.io.readers, or geoh5vista.io.writers instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
 
 from .converters import dispatch as _dispatch
 from .converters.dispatch import geoh5wrap, vtkwrap

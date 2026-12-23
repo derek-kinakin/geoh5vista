@@ -1,6 +1,14 @@
 """Compatibility imports for array transfer and source/display metadata."""
 
+import warnings
 from typing import Final
+
+warnings.warn(
+    "geoh5vista.data is deprecated; use geoh5vista.converters.arrays and "
+    "geoh5vista.converters.metadata instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
 
 from .converters import arrays as _arrays
 from .converters.arrays import (

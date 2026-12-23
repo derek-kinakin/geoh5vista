@@ -1,6 +1,14 @@
 """Compatibility imports for drillhole conversion and VTM persistence."""
 
+import warnings
 from typing import Final
+
+warnings.warn(
+    "geoh5vista.drillholes is deprecated; use geoh5vista.converters.drillholes "
+    "and geoh5vista.io.drillhole_vtm instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
 
 from .converters.drillholes import (
     MODULE_DISPLAY_NAME,

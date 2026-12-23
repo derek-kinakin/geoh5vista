@@ -11,7 +11,9 @@ from geoh5py.objects.points import Points
 from geoh5py.objects.surface import Surface
 from geoh5py.workspace import Workspace
 
-from geoh5vista.wrapper import read_geoh5, vtkwrap, write_geoh5
+from geoh5vista.converters.dispatch import vtkwrap
+from geoh5vista.io.readers import read_geoh5
+from geoh5vista.io.writers import write_geoh5
 
 VERTICES = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], dtype=float)
 
@@ -246,7 +248,7 @@ def test_write_geoh5_structured_grid(tmp_path: Path):
 
 @pytest.mark.parametrize("rotation", [0.0, 30.0, -90.0])
 def test_rotated_descending_blockmodel_write_read(tmp_path: Path, rotation: float):
-    from geoh5vista.blockmodel import blockmodel_to_vtk
+    from geoh5vista.converters.blockmodel import blockmodel_to_vtk
 
     with Workspace.create(tmp_path / "source.geoh5") as ws:
         bm = BlockModel.create(

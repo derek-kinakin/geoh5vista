@@ -1,5 +1,13 @@
 """Compatibility imports; curve conversion lives in :mod:`geoh5vista.converters.curve`."""
 
+import warnings
+
+warnings.warn(
+    "geoh5vista.curve is deprecated; use geoh5vista.converters.curve instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
 from .converters.curve import (
     FUNCTION_DISPLAY_NAMES,
     MODULE_DISPLAY_NAME,

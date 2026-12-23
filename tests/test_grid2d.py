@@ -8,7 +8,7 @@ from geoh5py.shared.utils import xy_rotation_matrix, yz_rotation_matrix
 from geoh5py.workspace import Workspace
 
 from geoh5vista import catalog_geoh5, read_geoh5, read_geoh5_entities, write_geoh5
-from geoh5vista.grid2d import (
+from geoh5vista.converters.grid2d import (
     grid2d_geom_to_vtk,
     grid2d_to_vtk,
     vtk_geom_to_grid2d,

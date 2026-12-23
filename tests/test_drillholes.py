@@ -8,15 +8,19 @@ from geoh5py.groups import DrillholeGroup
 from geoh5py.objects import Drillhole
 from geoh5py.workspace import Workspace
 
-from geoh5vista.drillholes import (
+from geoh5vista.converters import drillholes
+from geoh5vista.converters.arrays import add_drillhole_interval_data_to_vtk
+from geoh5vista.converters.dispatch import geoh5wrap
+from geoh5vista.converters.drillholes import (
     drillhole_to_vtk,
     drillholes_to_vtk,
+)
+from geoh5vista.io.drillhole_vtm import (
     read_drillholes,
     save_drillholes,
 )
-from geoh5vista.wrapper import geoh5wrap, read_geoh5, write_geoh5
-from geoh5vista.data import add_drillhole_interval_data_to_vtk
-from geoh5vista.converters import drillholes
+from geoh5vista.io.readers import read_geoh5
+from geoh5vista.io.writers import write_geoh5
 
 
 def make_hole(ws, group, name="DH-01", **kwargs):

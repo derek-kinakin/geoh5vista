@@ -23,7 +23,7 @@ from geoh5py.objects import (
 from geoh5py.workspace import Workspace
 
 from geoh5vista import read_geoh5_entities
-from geoh5vista.wrapper import geoh5wrap
+from geoh5vista.converters.dispatch import geoh5wrap
 
 
 def guard_reads(monkeypatch, forbidden):
@@ -420,7 +420,7 @@ def test_concatenated_geometry_only_and_conversion_failure(tmp_path, monkeypatch
         )
         hole_uid = hole.uid
     with Workspace(path, mode="r") as ws:
-        from geoh5vista.drillholes import drillhole_to_vtk
+        from geoh5vista.converters.drillholes import drillhole_to_vtk
 
         expected = drillhole_to_vtk(
             ws.get_entity(hole_uid)[0], representation=representation, curve_tolerance=0.001,

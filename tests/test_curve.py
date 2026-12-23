@@ -1,13 +1,14 @@
 """Tests for the curve module."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 import pyvista
-from pathlib import Path
-from geoh5py.workspace.workspace import Workspace
 from geoh5py.objects.curve import Curve
+from geoh5py.workspace.workspace import Workspace
 
-from geoh5vista.curve import (
+from geoh5vista.converters.curve import (
     curve_geom_to_vtk,
     curve_to_vtk,
     vtk_geom_to_curve,

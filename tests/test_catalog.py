@@ -3,10 +3,10 @@
 import hashlib
 import json
 import os
-from dataclasses import FrozenInstanceError, asdict
-from pathlib import Path
 import subprocess
 import sys
+from dataclasses import FrozenInstanceError, asdict
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import h5py
@@ -16,6 +16,7 @@ from geoh5py.groups import ContainerGroup, DrillholeGroup, IntegratorDrillholeGr
 from geoh5py.objects import (
     BlockModel,
     Curve,
+    Drillhole,
     Grid2D,
     Label,
     Octree,
@@ -23,7 +24,6 @@ from geoh5py.objects import (
     Slicer,
     Surface,
 )
-from geoh5py.objects import Drillhole
 from geoh5py.workspace import Workspace
 
 from geoh5vista import EntityMetadata, catalog_geoh5, read_workspace_hierarchy
@@ -303,7 +303,7 @@ def test_metadata_matches_converted_objects(tmp_path):
 
 def test_support_comes_from_converter_registry(mixed_catalog, monkeypatch):
     from geoh5vista.constants import CONVERTERS, SUPPORTED
-    from geoh5vista.wrapper import GEOH5WRAPPERS
+    from geoh5vista.converters.dispatch import GEOH5WRAPPERS
 
     assert set(SUPPORTED) == set(CONVERTERS) == set(GEOH5WRAPPERS)
     monkeypatch.delitem(CONVERTERS, "Points")
@@ -606,10 +606,19 @@ assert 'geoh5vista.io.writers' not in sys.modules
 def test_public_conversion_exports_remain_available():
     import geoh5vista
     from geoh5vista import geoh5wrap, read_geoh5, vtkwrap, write_geoh5
-    from geoh5vista import wrapper
+    from geoh5vista.converters.dispatch import geoh5wrap as canonical_geoh5wrap
+    from geoh5vista.converters.dispatch import vtkwrap as canonical_vtkwrap
+    from geoh5vista.io.readers import read_geoh5 as canonical_read_geoh5
+    from geoh5vista.io.writers import write_geoh5 as canonical_write_geoh5
 
-    for name in ("geoh5wrap", "read_geoh5", "vtkwrap", "write_geoh5"):
-        assert getattr(geoh5vista, name) is getattr(wrapper, name)
+    canonical = {
+        "geoh5wrap": canonical_geoh5wrap,
+        "read_geoh5": canonical_read_geoh5,
+        "vtkwrap": canonical_vtkwrap,
+        "write_geoh5": canonical_write_geoh5,
+    }
+    for name, function in canonical.items():
+        assert getattr(geoh5vista, name) is function
         assert name in dir(geoh5vista)
     assert all(callable(func) for func in (geoh5wrap, read_geoh5, vtkwrap, write_geoh5))
     with pytest.raises(AttributeError):

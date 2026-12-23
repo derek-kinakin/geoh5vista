@@ -8,12 +8,12 @@ from geoh5py.objects import BlockModel, Curve, Drillhole, Grid2D, Points, Surfac
 from geoh5py.workspace import Workspace
 
 from geoh5vista import read_geoh5_entities
-from geoh5vista.blockmodel import blockmodel_to_vtk, vtk_to_blockmodel
-from geoh5vista.curve import curve_to_vtk, vtk_to_curve
-from geoh5vista.drillholes import drillhole_to_vtk
-from geoh5vista.grid2d import grid2d_to_vtk, vtk_to_grid2d
-from geoh5vista.points import points_to_vtk, vtk_to_points
-from geoh5vista.surface import surface_to_vtk, vtk_to_surface
+from geoh5vista.converters.blockmodel import blockmodel_to_vtk, vtk_to_blockmodel
+from geoh5vista.converters.curve import curve_to_vtk, vtk_to_curve
+from geoh5vista.converters.drillholes import drillhole_to_vtk
+from geoh5vista.converters.grid2d import grid2d_to_vtk, vtk_to_grid2d
+from geoh5vista.converters.points import points_to_vtk, vtk_to_points
+from geoh5vista.converters.surface import surface_to_vtk, vtk_to_surface
 
 
 @pytest.mark.parametrize(

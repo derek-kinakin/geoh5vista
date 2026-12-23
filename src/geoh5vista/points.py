@@ -1,5 +1,13 @@
 """Compatibility imports; point conversion lives in :mod:`geoh5vista.converters.points`."""
 
+import warnings
+
+warnings.warn(
+    "geoh5vista.points is deprecated; use geoh5vista.converters.points instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
 from .converters.points import (
     FUNCTION_DISPLAY_NAMES,
     MODULE_DISPLAY_NAME,

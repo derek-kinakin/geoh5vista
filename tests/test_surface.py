@@ -1,14 +1,15 @@
 """Tests for the surface module."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 import pyvista
-from pathlib import Path
-from geoh5py.workspace import Workspace
 from geoh5py.objects.surface import Surface
+from geoh5py.workspace import Workspace
 
 from geoh5vista import read_geoh5_entities
-from geoh5vista.surface import (
+from geoh5vista.converters.surface import (
     surface_geom_to_vtk,
     surface_to_vtk,
     vtk_geom_to_surface,

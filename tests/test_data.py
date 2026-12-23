@@ -8,12 +8,14 @@ import pyvista
 from geoh5py.objects.points import Points
 from geoh5py.workspace import Workspace
 
-from geoh5vista.data import (
+from geoh5vista.converters.arrays import (
     add_data_to_geoh5,
-    add_entity_metadata,
     create_value_map,
     get_data_type,
     get_vtk_array_association,
+)
+from geoh5vista.converters.metadata import (
+    add_entity_metadata,
     restore_entity_metadata,
 )
 

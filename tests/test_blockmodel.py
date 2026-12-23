@@ -1,17 +1,18 @@
 """Tests for the blockmodel module."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 import pyvista
-from pathlib import Path
-from geoh5py.workspace import Workspace
 from geoh5py.objects.block_model import BlockModel
+from geoh5py.workspace import Workspace
 
-from geoh5vista.blockmodel import (
-    get_blockmodel_shape,
+from geoh5vista.converters.blockmodel import (
     blockmodel_grid_geom_to_image_vtk,
     blockmodel_grid_geom_to_structured_vtk,
     blockmodel_to_vtk,
+    get_blockmodel_shape,
     vtk_geom_to_blockmodel,
     vtk_to_blockmodel,
 )

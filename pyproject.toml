@@ -78,6 +78,7 @@ minversion = "7.0"
 addopts = "-ra -q --strict-markers"
 testpaths = ["tests"]
 pythonpath = ["src"]
+filterwarnings = ["error::DeprecationWarning:geoh5vista"]
 
 [tool.coverage.run]
 source_pkgs = ["geoh5vista", "tests"]

@@ -9,8 +9,9 @@ import pyvista
 from geoh5py.objects.label import Label
 from geoh5py.workspace.workspace import Workspace
 
-from geoh5vista.label import get_label_text, label_geom_to_vtk, label_to_vtk
-from geoh5vista.wrapper import geoh5wrap, read_geoh5
+from geoh5vista.converters.dispatch import geoh5wrap
+from geoh5vista.converters.label import get_label_text, label_geom_to_vtk, label_to_vtk
+from geoh5vista.io.readers import read_geoh5
 
 LABEL_POSITION = (10.0, 20.0, 30.0)
 TARGET_POSITION = (1.5, 2.5, 3.5)
