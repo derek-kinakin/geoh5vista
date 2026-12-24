@@ -46,10 +46,8 @@ from geoh5vista import catalog_geoh5, geoh5wrap, read_geoh5, read_geoh5_entities
 Modules and names that start with an underscore, such as
 `geoh5vista.io._hdf5` and `geoh5vista.io._visibility`, are private and may
 change without notice. `geoh5vista.io` and `geoh5vista.converters` export
-nothing themselves; import the concrete module. Each module's
-`MODULE_DISPLAY_NAME` and `FUNCTION_DISPLAY_NAMES` are deprecated, warn on
-access, and will be removed in 0.17. Deprecated top-level modules are listed
-[below](#deprecated-module-paths).
+nothing themselves; import the concrete module. The top-level modules removed
+in 0.16 are listed [below](#removed-module-paths).
 
 Canonical modules:
 
@@ -78,15 +76,14 @@ these modules must preserve, including native hierarchy, visibility, array
 associations, and entity-specific geometry. Native hierarchy and visualization
 nesting are distinct; drillhole components are generated representations.
 
-### Deprecated module paths
+### Removed module paths
 
-The deprecated top-level modules below emit a `DeprecationWarning` on import
-and will be removed in 0.17. Most re-export canonical implementations, so
-function names, defaults, and behavior are unchanged; only the import path
-moves. Library code must not import them; the test suite turns deprecation
+The top-level modules below were deprecated in 0.15 and removed in 0.16. Their
+functions live on in the canonical modules with the same names, defaults, and
+behavior; only the import path changed. The test suite turns deprecation
 warnings raised from inside `geoh5vista` into errors.
 
-| Deprecated module | Replacement |
+| Removed module | Replacement |
 |-------------------|-------------|
 | `geoh5vista.blockmodel`, `curve`, `grid2d`, `label`, `points`, `slicer`, `surface` | `geoh5vista.converters.<same name>` |
 | `geoh5vista.data` | `geoh5vista.converters.arrays` (array transfer, `create_value_map`, `get_data_type`); `geoh5vista.converters.metadata` (`add_entity_metadata`, `restore_entity_metadata`) |
@@ -99,10 +96,8 @@ warnings raised from inside `geoh5vista` into errors.
 | `geoh5vista.visibility` | The `visible` field of `catalog_geoh5`/`read_workspace_hierarchy` records, or `user_dict["geoh5"]["display"]["visible"]` on converted datasets |
 | `geoh5vista.utilities` | No module replacement. Visibility and object colour come from catalog/hierarchy records or converted dataset display metadata; `check_orientation` and `check_orthogonal` are dropped |
 
-Each deprecated module's `__all__` lists only the names it still promises.
-Display-name constants, the private HDF5 helpers in `geoh5vista.hierarchy`, and
-the names in `geoh5vista.visibility` remain importable until removal but are
-not part of the compatibility promise. Visibility resolution itself lives in
+The `MODULE_DISPLAY_NAME` and `FUNCTION_DISPLAY_NAMES` constants were removed
+from all modules in 0.16 without replacement. Visibility resolution lives in
 private `geoh5vista.io` modules.
 
 ## Adding a converter

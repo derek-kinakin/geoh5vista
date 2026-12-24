@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Final
-
 import numpy as np
 import pyvista
 from geoh5py.objects.curve import Curve
 from geoh5py.workspace.workspace import Workspace
 
-from .._deprecation import deprecated_attributes
 from .arrays import add_data_to_geoh5, add_data_to_vtk
 from .metadata import add_entity_metadata, restore_entity_metadata
 
@@ -18,23 +15,6 @@ __all__ = (
     "curve_to_vtk",
     "vtk_geom_to_curve",
     "vtk_to_curve",
-)
-
-
-_MODULE_DISPLAY_NAME: Final[str] = "Curve"
-_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
-    "curve_geom_to_vtk": "Curve Geometry to VTK",
-    "curve_to_vtk": "Curve to VTK",
-    "vtk_geom_to_curve": "VTK Geometry to Curve",
-    "vtk_to_curve": "VTK to Curve",
-}
-
-__getattr__ = deprecated_attributes(
-    __name__,
-    {
-        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
-        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
-    },
 )
 
 

@@ -1,32 +1,45 @@
 # Release notes
 
+## Unreleased
+
+- **Breaking:** removed the top-level modules deprecated in 0.15.0:
+  `geoh5vista.blockmodel`, `catalog`, `constants`, `curve`, `data`,
+  `drillholes`, `grid2d`, `hierarchy`, `label`, `points`, `selective`,
+  `slicer`, `surface`, `utilities`, `visibility`, and `wrapper`. Import from
+  the package root or the canonical `geoh5vista.io`/`geoh5vista.converters`
+  modules; see the
+  [migration table](docs/developer-guide.md#removed-module-paths).
+- **Breaking:** removed `MODULE_DISPLAY_NAME`, `FUNCTION_DISPLAY_NAMES`, and
+  `geoh5vista.utilities` helpers (`normalize_visibility`, `check_orientation`,
+  `check_orthogonal`, `get_gh5_entity_colour`) without replacement.
+
 ## 0.15.0 - 2026-12-24
 
 - Deprecated the top-level compatibility modules `geoh5vista.blockmodel`,
   `curve`, `data`, `drillholes`, `grid2d`, `label`, `points`, `slicer`,
   `surface`, `catalog`, `hierarchy`, `selective`, and `wrapper`. Importing them
-  now emits a `DeprecationWarning`; they will be removed in 0.17. Import from
+  now emits a `DeprecationWarning`; they will be removed in 0.16. Import from
   the package root or the canonical `geoh5vista.io` and
   `geoh5vista.converters` modules instead; see the
-  [migration table](docs/developer-guide.md#deprecated-module-paths).
+  [migration table](docs/developer-guide.md#removed-module-paths).
   Behavior is otherwise unchanged.
 - The deprecated modules' `__all__` now lists only their re-exported functions.
   `FUNCTION_DISPLAY_NAMES`, `MODULE_DISPLAY_NAME`, and `geoh5vista.hierarchy`'s
   private HDF5 helpers (`dataset`, `group`, `text`, `uid`) remain importable
   until removal but are no longer re-exported by `import *`.
-- Deprecated `geoh5vista.utilities` (removal in 0.17), including
+- Deprecated `geoh5vista.utilities` (removal in 0.16), including
   `normalize_visibility`, which also warns on each call; results are unchanged.
   Use the stored `visible` field from `catalog_geoh5`/`read_workspace_hierarchy`
   records or converted datasets' `user_dict["geoh5"]["display"]["visible"]`
   instead; object colour is available the same way. `check_orientation` and
   `check_orthogonal` have no replacement.
 - Deprecated `geoh5vista.visibility` and `geoh5vista.constants` (removal in
-  0.17). Visibility resolution moved to private `geoh5vista.io` code;
+  0.16). Visibility resolution moved to private `geoh5vista.io` code;
   `CONVERTERS`/`SUPPORTED` live in `geoh5vista.converters.registry`. `DATASKIP`
   and the unused `GEOH5SKIP` remain importable until removal but are no longer
   re-exported.
 - Deprecated every module's `MODULE_DISPLAY_NAME` and `FUNCTION_DISPLAY_NAMES`
-  (removal in 0.17); accessing them now warns. geoh5vista does not use them.
+  (removal in 0.16); accessing them now warns. geoh5vista does not use them.
 - `geoh5vista.io.catalog` no longer lists `EntityMetadata` in `__all__`; import
   it from the package root or `geoh5vista.models`.
 - Documented the supported public API in the developer guide and added

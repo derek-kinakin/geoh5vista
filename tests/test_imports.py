@@ -1,11 +1,9 @@
-"""Canonical package boundaries and deprecated compatibility imports."""
+"""Canonical package boundaries and removed legacy modules."""
 
 import ast
 import os
-import re
 import subprocess
 import sys
-import warnings
 from importlib import import_module
 from importlib.util import resolve_name
 from pathlib import Path
@@ -14,87 +12,18 @@ import pytest
 
 import geoh5vista
 
-COMPATIBILITY_MODULES = (
-    ("blockmodel", "geoh5vista.converters.blockmodel"),
-    ("curve", "geoh5vista.converters.curve"),
-    ("data", "geoh5vista.converters.arrays and geoh5vista.converters.metadata"),
-    ("drillholes", "geoh5vista.converters.drillholes and geoh5vista.io.drillhole_vtm"),
-    ("grid2d", "geoh5vista.converters.grid2d"),
-    ("label", "geoh5vista.converters.label"),
-    ("points", "geoh5vista.converters.points"),
-    ("slicer", "geoh5vista.converters.slicer"),
-    ("surface", "geoh5vista.converters.surface"),
-    ("catalog", "geoh5vista.io.catalog and geoh5vista.models"),
-    ("hierarchy", "geoh5vista.io.hierarchy"),
-    ("selective", "geoh5vista.io.selective"),
-    ("constants", "geoh5vista.converters.registry"),
-    ("visibility", "read the stored 'visible' field"),
-    (
-        "wrapper",
-        (
-            "geoh5vista.converters.dispatch, geoh5vista.io.readers, or "
-            "geoh5vista.io.writers"
-        ),
-    ),
-)
-
-DEPRECATED_MODULES = (
-    *COMPATIBILITY_MODULES,
-    ("utilities", "will be removed in 0.17"),
+# Deprecated in 0.15.0 and removed in 0.16.0.
+REMOVED_MODULES = (
+    "blockmodel", "catalog", "constants", "curve", "data", "drillholes", "grid2d",
+    "hierarchy", "label", "points", "selective", "slicer", "surface", "utilities",
+    "visibility", "wrapper",
 )
 
 
-@pytest.mark.parametrize(("name", "replacement"), DEPRECATED_MODULES)
-def test_legacy_modules_warn_and_remain_importable(name, replacement, monkeypatch):
-    # Other test modules may already have imported it; the warning fires on first import.
-    monkeypatch.delitem(sys.modules, f"geoh5vista.{name}", raising=False)
-    with pytest.warns(
-        DeprecationWarning,
-        match=f"geoh5vista\\.{name} is deprecated",
-    ) as captured:
-        module = import_module(f"geoh5vista.{name}")
-    assert module.__name__ == f"geoh5vista.{name}"
-    assert replacement in str(captured[0].message)
-
-
-@pytest.mark.parametrize(("name", "replacement"), COMPATIBILITY_MODULES)
-def test_legacy_module_exports_are_canonical_objects(name, replacement):
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        module = import_module(f"geoh5vista.{name}")
-    canonical = [import_module(path) for path in re.findall(r"geoh5vista\.[\w.]+", replacement)]
-    for export in module.__all__:
-        value = getattr(module, export)
-        assert any(getattr(source, export, None) is value for source in canonical), export
-
-
-DISPLAY_NAME_MODULES = (
-    *(
-        f"geoh5vista.converters.{name}"
-        for name in (
-            "arrays", "blockmodel", "curve", "dispatch", "drillholes", "grid2d",
-            "label", "metadata", "points", "slicer", "surface",
-        )
-    ),
-    "geoh5vista.io.drillhole_vtm",
-    "geoh5vista.io.readers",
-    "geoh5vista.io.writers",
-)
-
-
-@pytest.mark.parametrize("path", DISPLAY_NAME_MODULES)
-def test_display_names_are_deprecated(path):
-    module = import_module(path)
-    for name in ("MODULE_DISPLAY_NAME", "FUNCTION_DISPLAY_NAMES"):
-        assert name not in module.__all__
-        with pytest.warns(DeprecationWarning, match=f"{path}.{name} is deprecated") as record:
-            value = getattr(module, name)
-        assert value is getattr(module, f"_{name}")
-        assert record[0].filename == __file__
-    with pytest.deprecated_call():
-        exec(f"from {path} import FUNCTION_DISPLAY_NAMES", {})
-    with pytest.raises(AttributeError):
-        _ = module.missing
+@pytest.mark.parametrize("name", REMOVED_MODULES)
+def test_removed_legacy_modules_are_not_importable(name):
+    with pytest.raises(ModuleNotFoundError):
+        import_module(f"geoh5vista.{name}")
 
 
 def test_package_root_exports_use_canonical_modules():
@@ -158,13 +87,11 @@ assert set(geoh5vista.__all__).issubset(dir(geoh5vista))
     assert result.returncode == 0, result.stderr
 
 
-def test_library_modules_do_not_import_deprecated_modules():
+def test_library_modules_do_not_import_removed_modules():
     root = Path(__file__).parents[1] / "src" / "geoh5vista"
-    deprecated = {f"geoh5vista.{name}" for name, _ in DEPRECATED_MODULES}
+    removed = {f"geoh5vista.{name}" for name in REMOVED_MODULES}
     for path in root.rglob("*.py"):
         relative = path.relative_to(root.parent).with_suffix("")
-        if ".".join(relative.parts) in deprecated:
-            continue
         package = ".".join(relative.parent.parts)
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Import):
@@ -174,4 +101,4 @@ def test_library_modules_do_not_import_deprecated_modules():
                 imported = [module, *(f"{module}.{alias.name}" for alias in node.names)]
             else:
                 continue
-            assert not deprecated.intersection(imported), (str(relative), imported)
+            assert not removed.intersection(imported), (str(relative), imported)

@@ -588,8 +588,6 @@ sys.meta_path.insert(0, NoVTK())
 from geoh5vista import EntityMetadata, catalog_geoh5, read_workspace_hierarchy
 assert len(catalog_geoh5(sys.argv[1])) == 6
 assert read_workspace_hierarchy(sys.argv[1]).root_uid is not None
-assert 'geoh5vista.wrapper' not in sys.modules
-assert 'geoh5vista.data' not in sys.modules
 assert 'geoh5vista.converters.dispatch' not in sys.modules
 assert 'geoh5vista.converters.arrays' not in sys.modules
 assert 'geoh5vista.converters.metadata' not in sys.modules

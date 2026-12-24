@@ -196,11 +196,10 @@ converted from an open workspace, and `load_only_visible` filtering. Existing
 drillhole nesting is preserved: excluding a hidden drillhole group still
 excludes that group from filtered file reading, even if a child's own state
 is visible. Visibility resolution never rewrites source attributes or view
-records. The general-purpose `geoh5vista.utilities.normalize_visibility` is
-deprecated and will be removed in 0.17; its lenient legacy rules (for example,
-any nonzero view record counts as visible) can disagree with the stored entity
-checkbox. Use the `visible` field of catalog or hierarchy records, or
-`user_dict["geoh5"]["display"]["visible"]` on converted datasets.
+records. Use the `visible` field of catalog or hierarchy records, or
+`user_dict["geoh5"]["display"]["visible"]` on converted datasets. The former
+`geoh5vista.utilities.normalize_visibility` (removed in 0.16) used lenient
+legacy rules that could disagree with the stored entity checkbox.
 
 `geoh5vista.converters.metadata.restore_entity_metadata(entity, mesh, name=None)` restores
 the display fields onto an already-created geoh5 entity. An explicit `name`

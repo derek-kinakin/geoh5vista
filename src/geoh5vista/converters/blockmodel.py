@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Final
-
 import numpy as np
 import pyvista
 from geoh5py.objects.block_model import BlockModel
@@ -11,7 +9,6 @@ from geoh5py.objects.object_base import ObjectBase
 from geoh5py.shared.utils import xy_rotation_matrix
 from geoh5py.workspace.workspace import Workspace
 
-from .._deprecation import deprecated_attributes
 from .arrays import add_data_to_vtk_grid, add_grid_data_to_geoh5
 from .metadata import add_entity_metadata, restore_entity_metadata
 
@@ -22,25 +19,6 @@ __all__ = (
     "get_blockmodel_shape",
     "vtk_geom_to_blockmodel",
     "vtk_to_blockmodel",
-)
-
-
-_MODULE_DISPLAY_NAME: Final[str] = "BlockModel"
-_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
-    "get_blockmodel_shape": "BlockModel Shape",
-    "blockmodel_grid_geom_to_image_vtk": "BlockModel Geometry to Image VTK",
-    "blockmodel_grid_geom_to_structured_vtk": "BlockModel Geometry to Structured VTK",
-    "blockmodel_to_vtk": "BlockModel to VTK",
-    "vtk_geom_to_blockmodel": "VTK Geometry to BlockModel",
-    "vtk_to_blockmodel": "VTK to BlockModel",
-}
-
-__getattr__ = deprecated_attributes(
-    __name__,
-    {
-        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
-        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
-    },
 )
 
 

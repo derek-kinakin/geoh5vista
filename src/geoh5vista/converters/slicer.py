@@ -3,30 +3,14 @@
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
-from typing import Final
 
 import pyvista
 from geoh5py.objects.slicer import Slicer
 
-from .._deprecation import deprecated_attributes
 from .metadata import add_entity_metadata
 
 __all__ = (
     "slicer_to_vtk_plane"
-)
-
-
-_MODULE_DISPLAY_NAME: Final[str] = "Slicer"
-_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
-    "slicer_to_vtk_plane": "Slicer to VTK Plane",
-}
-
-__getattr__ = deprecated_attributes(
-    __name__,
-    {
-        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
-        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
-    },
 )
 
 

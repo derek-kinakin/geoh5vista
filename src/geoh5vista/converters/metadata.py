@@ -2,35 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Final
-
 import pyvista
 from geoh5py.groups.base import Group
 from geoh5py.groups.root import RootGroup
 from geoh5py.objects.object_base import ObjectBase
 
-from .._deprecation import deprecated_attributes
 from ..io._visibility import entity_visibility
 
 __all__ = (
     "add_entity_metadata",
     "restore_entity_metadata",
 )
-
-_MODULE_DISPLAY_NAME: Final[str] = "Metadata"
-_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
-    "add_entity_metadata": "Add Entity Metadata",
-    "restore_entity_metadata": "Restore Entity Metadata",
-}
-
-__getattr__ = deprecated_attributes(
-    __name__,
-    {
-        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
-        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
-    },
-)
-
 
 def _entity_colour(entity: ObjectBase) -> list[int]:
     """Return the object's Visual Parameters RGB colour, or black when unset."""

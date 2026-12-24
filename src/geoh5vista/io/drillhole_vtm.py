@@ -3,29 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Final
 
 import numpy as np
 import pyvista
 
-from .._deprecation import deprecated_attributes
-
 __all__ = ("read_drillholes", "save_drillholes")
-
-_MODULE_DISPLAY_NAME: Final[str] = "Drillhole VTM"
-_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
-    "save_drillholes": "Save Drillholes",
-    "read_drillholes": "Read Drillholes",
-}
-
-__getattr__ = deprecated_attributes(
-    __name__,
-    {
-        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
-        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
-    },
-)
-
 
 def save_drillholes(data: pyvista.MultiBlock, filename: str | Path) -> None:
     """Save a composite as VTM, preserving nested container metadata."""

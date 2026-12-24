@@ -6,14 +6,12 @@ This directory contains unit tests for the geoh5vista library.
 
 Tests are flat modules following the pytest convention. They import the
 package root or the canonical `geoh5vista.io` and `geoh5vista.converters`
-modules, never the deprecated top-level compatibility modules; only
-`test_imports.py` imports those, to check their deprecation warnings.
-Deprecation warnings raised from inside `geoh5vista` fail the run.
+modules. Deprecation warnings raised from inside `geoh5vista` fail the run.
 
 Package boundaries and discovery:
 
-- `test_imports.py` - Package boundaries, lightweight imports, and deprecated compatibility modules
-- `test_examples.py` - Runs each script in `examples/` and rejects deprecated imports
+- `test_imports.py` - Package boundaries, lightweight imports, and removed legacy modules
+- `test_examples.py` - Runs each script in `examples/`
 - `test_models.py` - Detached hierarchy records, lookup, traversal, and validation
 - `test_catalog.py` - Metadata-only discovery and its no-payload/no-VTK contract
 - `test_hierarchy.py` - Shared native hierarchy, root aliases, and rootless forests
@@ -28,7 +26,6 @@ Conversion (`geoh5vista.converters`):
 - `test_data.py` - Array transfer (`converters.arrays`) and metadata (`converters.metadata`)
 - `test_boolean_conversion.py` - Boolean channel import and integer export across entity types
 - `test_wrapper.py` - Dispatch (`converters.dispatch`) and workspace read/write (`io.readers`, `io.writers`)
-- `test_utilities.py` - Deprecated helpers in `geoh5vista.utilities`
 
 ## Running Tests
 
@@ -57,7 +54,7 @@ Follow these guidelines:
 3. **Keep tests focused** - Assert the relevant geometry, data, or metadata
 4. **Use fixtures for setup** - Share common setup through `conftest.py`
 5. **Test both success and failure paths** - Include tests for error conditions
-6. **Import canonical modules** - Never import a deprecated top-level module outside `test_imports.py`
+6. **Import canonical modules** - Use the package root or `geoh5vista.io`/`geoh5vista.converters`
 
 ### Example
 
