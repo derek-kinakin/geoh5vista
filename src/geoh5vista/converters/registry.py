@@ -18,3 +18,16 @@ CONVERTERS: dict[str, tuple[str, str]] = {
 }
 
 SUPPORTED = list(CONVERTERS)
+
+# Data channels that carry display or survey bookkeeping, not observations.
+_DATASKIP = [
+    'Azimuth',
+    'DEPTH (Static-Survey)',
+    'Dip',
+    'Visual Parameters',
+    'UserComments',
+    '__SAVED_CROSSPLOT_VISUAL_PARAMETERS__',
+    'ioGAS Points',
+    'Maxwell plate',
+    'Loop radius'
+]

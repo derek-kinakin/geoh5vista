@@ -27,6 +27,8 @@ COMPATIBILITY_MODULES = (
     ("catalog", "geoh5vista.io.catalog"),
     ("hierarchy", "geoh5vista.io.hierarchy"),
     ("selective", "geoh5vista.io.selective"),
+    ("constants", "geoh5vista.converters.registry"),
+    ("visibility", "read the stored 'visible' field"),
     (
         "wrapper",
         (
@@ -36,9 +38,16 @@ COMPATIBILITY_MODULES = (
     ),
 )
 
+DEPRECATED_MODULES = (
+    *COMPATIBILITY_MODULES,
+    ("utilities", "will be removed in 0.17"),
+)
 
-@pytest.mark.parametrize(("name", "replacement"), COMPATIBILITY_MODULES)
-def test_legacy_modules_warn_and_remain_importable(name, replacement):
+
+@pytest.mark.parametrize(("name", "replacement"), DEPRECATED_MODULES)
+def test_legacy_modules_warn_and_remain_importable(name, replacement, monkeypatch):
+    # Other test modules may already have imported it; the warning fires on first import.
+    monkeypatch.delitem(sys.modules, f"geoh5vista.{name}", raising=False)
     with pytest.warns(
         DeprecationWarning,
         match=f"geoh5vista\\.{name} is deprecated",
@@ -94,8 +103,7 @@ import geoh5vista.models
 import geoh5vista.converters.registry
 import geoh5vista.io.hierarchy
 import geoh5vista.io.catalog
-import geoh5vista.constants
-import geoh5vista.visibility
+import geoh5vista.io._visibility
 for name in (
     'geoh5vista.converters.dispatch',
     'geoh5vista.converters.arrays',
@@ -120,25 +128,20 @@ assert set(geoh5vista.__all__).issubset(dir(geoh5vista))
     assert result.returncode == 0, result.stderr
 
 
-def test_internal_packages_do_not_import_compatibility_modules():
+def test_library_modules_do_not_import_deprecated_modules():
     root = Path(__file__).parents[1] / "src" / "geoh5vista"
-    compatibility = {
-        f"geoh5vista.{name}" for name, _ in COMPATIBILITY_MODULES
-    }
-    for directory in ("io", "converters"):
-        for path in (root / directory).glob("*.py"):
-            package = f"geoh5vista.{directory}"
-            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-                if isinstance(node, ast.Import):
-                    imported = [alias.name for alias in node.names]
-                elif isinstance(node, ast.ImportFrom):
-                    module = resolve_name(
-                        "." * node.level + (node.module or ""), package
-                    )
-                    imported = [
-                        module,
-                        *(f"{module}.{alias.name}" for alias in node.names),
-                    ]
-                else:
-                    continue
-                assert not compatibility.intersection(imported), (path.name, imported)
+    deprecated = {f"geoh5vista.{name}" for name, _ in DEPRECATED_MODULES}
+    for path in root.rglob("*.py"):
+        relative = path.relative_to(root.parent).with_suffix("")
+        if ".".join(relative.parts) in deprecated:
+            continue
+        package = ".".join(relative.parent.parts)
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                imported = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                module = resolve_name("." * node.level + (node.module or ""), package)
+                imported = [module, *(f"{module}.{alias.name}" for alias in node.names)]
+            else:
+                continue
+            assert not deprecated.intersection(imported), (str(relative), imported)

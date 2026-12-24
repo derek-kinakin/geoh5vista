@@ -28,8 +28,8 @@ from geoh5py.workspace.workspace import TYPE_UID_TO_CLASS
 
 from ..converters.dispatch import entities_to_vtk
 from ..models import WorkspaceHierarchy
-from ..visibility import stored_visibility
 from ._hdf5 import project_group
+from ._visibility import stored_visibility
 from .hierarchy import (
     concatenated_object_type,
     concatenated_records,

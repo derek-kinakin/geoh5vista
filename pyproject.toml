@@ -107,7 +107,7 @@ ignore = ["B905"]
 
 [tool.ruff.lint.per-file-ignores]
 # Deprecated compatibility modules warn before importing their replacements.
-"src/geoh5vista/{blockmodel,catalog,curve,data,drillholes,grid2d,hierarchy,label,points,selective,slicer,surface,wrapper}.py" = ["E402"]
+"src/geoh5vista/{blockmodel,catalog,constants,curve,data,drillholes,grid2d,hierarchy,label,points,selective,slicer,surface,utilities,visibility,wrapper}.py" = ["E402"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["geoh5vista"]

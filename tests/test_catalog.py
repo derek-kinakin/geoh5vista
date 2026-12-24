@@ -306,8 +306,8 @@ def test_metadata_matches_converted_objects(tmp_path):
 
 
 def test_support_comes_from_converter_registry(mixed_catalog, monkeypatch):
-    from geoh5vista.constants import CONVERTERS, SUPPORTED
     from geoh5vista.converters.dispatch import GEOH5WRAPPERS
+    from geoh5vista.converters.registry import CONVERTERS, SUPPORTED
 
     assert set(SUPPORTED) == set(CONVERTERS) == set(GEOH5WRAPPERS)
     monkeypatch.delitem(CONVERTERS, "Points")

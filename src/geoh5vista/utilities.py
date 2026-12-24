@@ -1,12 +1,22 @@
-"""Utilities for geoh5vista."""
+"""Deprecated helpers; none are used by geoh5vista's readers or converters."""
 
 from __future__ import annotations
 
 import warnings
+
+warnings.warn(
+    "geoh5vista.utilities is deprecated and will be removed in 0.17; "
+    "entity colour and visibility are available from catalog_geoh5, "
+    "read_workspace_hierarchy, and converted dataset metadata.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
 from typing import Any, Final
 
 import numpy as np
-from geoh5py.objects.object_base import ObjectBase
+
+from .converters import metadata as _metadata
 
 __all__ = (
     "FUNCTION_DISPLAY_NAMES",
@@ -81,32 +91,7 @@ def check_orthogonal(
     )
 
 
-def get_gh5_entity_colour(gh5_entity: ObjectBase) -> list[int]:
-    """Get the color of a geoh5py entity from its visual parameters.
-
-    Parameters
-    ----------
-    gh5_entity : geoh5py.objects.base_object.BaseObject
-        The geoh5py entity to get the color of.
-
-    Returns
-    -------
-    list[int]
-        The RGB color as a list of three integers.
-
-    """
-    data_list = gh5_entity.get_data("Visual Parameters")
-    if not data_list:
-        return [0, 0, 0]  # Return a default color if no visual parameters
-
-    a = data_list[0]
-    # If a does not have a colour attribute, return the default color.
-    if not hasattr(a, "colour") or a.colour is None:
-        return [0, 0, 0]
-
-    c = a.colour  # Colour order was BGR before geoh5py 0.12.1
-    true_color = [c[0], c[1], c[2]]  # Convert to RGB order
-    return true_color
+get_gh5_entity_colour = _metadata._entity_colour
 
 
 def normalize_visibility(value: Any) -> bool:

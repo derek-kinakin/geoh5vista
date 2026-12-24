@@ -27,7 +27,7 @@ Conversion (`geoh5vista.converters`):
 - `test_data.py` - Array transfer (`converters.arrays`) and metadata (`converters.metadata`)
 - `test_boolean_conversion.py` - Boolean channel import and integer export across entity types
 - `test_wrapper.py` - Dispatch (`converters.dispatch`) and workspace read/write (`io.readers`, `io.writers`)
-- `test_utilities.py` - Helpers in `geoh5vista.utilities`
+- `test_utilities.py` - Deprecated helpers in `geoh5vista.utilities`
 
 ## Running Tests
 

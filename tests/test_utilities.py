@@ -1,9 +1,13 @@
-"""Tests for the utilities module."""
+"""Tests for the deprecated utilities module."""
+
+import warnings
 
 import numpy as np
 import pytest
 
-from geoh5vista.utilities import check_orthogonal, normalize_visibility
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", DeprecationWarning)
+    from geoh5vista.utilities import check_orthogonal, normalize_visibility
 
 
 @pytest.mark.parametrize(

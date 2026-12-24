@@ -15,7 +15,7 @@ from geoh5py.objects.drillhole import Drillhole
 from geoh5py.objects.object_base import ObjectBase
 from geoh5py.objects.surface import Surface
 
-from ..constants import DATASKIP
+from .registry import _DATASKIP
 
 __all__ = (
     "FUNCTION_DISPLAY_NAMES",
@@ -61,7 +61,7 @@ def add_data_to_vtk(output: pyvista.DataSet, entity: ObjectBase) -> pyvista.Data
 
     """
 
-    fields = [f for f in entity.get_data_list() if f not in DATASKIP]
+    fields = [f for f in entity.get_data_list() if f not in _DATASKIP]
 
     for f in fields:
         data_obj_list = entity.get_data(f)
@@ -159,7 +159,7 @@ def add_data_to_vtk_grid(
 
     """
 
-    fields = [f for f in entity.get_data_list() if f not in DATASKIP]
+    fields = [f for f in entity.get_data_list() if f not in _DATASKIP]
 
     for f in fields:
         data_obj_list = entity.get_data(f)

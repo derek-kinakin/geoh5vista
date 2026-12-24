@@ -61,11 +61,11 @@ nesting are distinct; drillhole components are generated representations.
 
 ### Deprecated module paths
 
-The top-level compatibility modules below re-export the canonical
-implementations, emit a `DeprecationWarning` on import, and will be removed in
-0.17. Function names, defaults, and behavior are unchanged; only the import
-path moves. Library code must import the canonical modules; the test suite
-turns deprecation warnings raised from inside `geoh5vista` into errors.
+The deprecated top-level modules below emit a `DeprecationWarning` on import
+and will be removed in 0.17. Most re-export canonical implementations, so
+function names, defaults, and behavior are unchanged; only the import path
+moves. Library code must not import them; the test suite turns deprecation
+warnings raised from inside `geoh5vista` into errors.
 
 | Deprecated module | Replacement |
 |-------------------|-------------|
@@ -76,10 +76,15 @@ turns deprecation warnings raised from inside `geoh5vista` into errors.
 | `geoh5vista.hierarchy` | `geoh5vista.io.hierarchy` |
 | `geoh5vista.selective` | Package root or `geoh5vista.io.selective` (`read_geoh5_entities`) |
 | `geoh5vista.wrapper` | Package root, or `geoh5vista.converters.dispatch` (`geoh5wrap`, `vtkwrap`, `entities_to_vtk`, `GEOH5WRAPPERS`, `VTKWRAPPERS`), `geoh5vista.io.readers` (`read_geoh5`), `geoh5vista.io.writers` (`write_geoh5`, `vtk_to_entities`) |
+| `geoh5vista.constants` | `geoh5vista.converters.registry` (`CONVERTERS`, `SUPPORTED`); `DATASKIP` and `GEOH5SKIP` have no public replacement |
+| `geoh5vista.visibility` | The `visible` field of `catalog_geoh5`/`read_workspace_hierarchy` records, or `user_dict["geoh5"]["display"]["visible"]` on converted datasets |
+| `geoh5vista.utilities` | No module replacement. Visibility and object colour come from catalog/hierarchy records or converted dataset display metadata; `check_orientation` and `check_orthogonal` are dropped |
 
-Each deprecated module's `__all__` lists only the functions it re-exports.
-Display-name constants and the private HDF5 helpers in `geoh5vista.hierarchy`
-remain importable until removal but are not part of the compatibility promise.
+Each deprecated module's `__all__` lists only the names it still promises.
+Display-name constants, the private HDF5 helpers in `geoh5vista.hierarchy`, and
+the names in `geoh5vista.visibility` remain importable until removal but are
+not part of the compatibility promise. Visibility resolution itself lives in
+private `geoh5vista.io` modules.
 
 ## Adding a converter
 

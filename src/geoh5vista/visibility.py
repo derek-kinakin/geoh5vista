@@ -1,97 +1,19 @@
-"""Entity-level visibility, independent of view records and ancestor state."""
+"""Deprecated; entity visibility is resolved by geoh5vista's readers and converters."""
 
-from __future__ import annotations
+import warnings
 
-from collections.abc import Mapping
-from typing import TYPE_CHECKING
-from uuid import UUID
+warnings.warn(
+    "geoh5vista.visibility is deprecated and will be removed in 0.17; read the stored "
+    "'visible' field from catalog_geoh5 or read_workspace_hierarchy records instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
 
-import h5py
-import numpy as np
+from .io import _hdf5, _visibility
 
-from .io import _hdf5
+__all__ = ()
 
-if TYPE_CHECKING:
-    from geoh5py.shared.entity import Entity
-
+# Importable until removal for existing callers, but not re-exported.
+entity_visibility = _visibility.entity_visibility
+stored_visibility = _visibility.stored_visibility
 project_group = _hdf5.project_group
-
-
-def stored_visibility(
-    attributes: Mapping[str, object] | h5py.AttributeManager, *, context: str
-) -> bool:
-    """Read the entity checkbox; missing means visible, malformed means an error.
-
-    geoh5 stores booleans as integers. Preserve zero/nonzero normalization for
-    scalar integers, but never aggregate arrays or interpret per-view records.
-    """
-    if "Visible" not in attributes:
-        return True
-    value = attributes["Visible"]
-    if isinstance(value, np.ndarray) and value.ndim == 0:
-        value = value.item()
-    if not isinstance(value, (bool, int, np.bool_, np.integer)):
-        raise ValueError(  # noqa: TRY004 - malformed file metadata, not a caller type error
-            f"{context}: malformed entity Visible attribute; "
-            "expected a scalar boolean or integer."
-        )
-    return bool(value)
-
-
-def entity_visibility(entity: Entity) -> bool:
-    """Resolve an entity's own visibility through its open workspace.
-
-    Native entity properties can be overwritten by the per-view Visible dataset
-    during geoh5py loading. Read only the stored attribute instead. Concatenated
-    objects expose their original attribute records through their concatenator.
-    Unsaved entities have no stored state, so use their explicit in-memory value.
-    """
-    from geoh5py.groups.base import Group
-    from geoh5py.objects.object_base import ObjectBase
-    from geoh5py.shared.concatenation.object import ConcatenatedObject
-
-    context = f"Entity {entity.uid}"
-    if not entity.on_file:
-        return stored_visibility({"Visible": entity.visible}, context=context)
-
-    project = project_group(entity.workspace.geoh5)
-    if isinstance(entity, ConcatenatedObject):
-        # Unlike get_concatenated_attributes(), this accessor does not append
-        # missing records as a side effect of lookup.
-        metadata = entity.parent.concatenated_attributes
-        records = metadata["Attributes"] if metadata is not None else []
-        try:
-            matches = [
-                record
-                for record in records
-                if UUID(str(record["ID"]).strip("{}")) == entity.uid
-            ]
-        except (KeyError, ValueError, TypeError) as error:
-            raise ValueError(
-                f"{context}: malformed concatenated attribute record."
-            ) from error
-        if len(matches) != 1:
-            raise ValueError(f"{context}: expected one concatenated attribute record.")
-        return stored_visibility(matches[0], context=context)
-
-    if entity.uid == entity.workspace.root.uid:
-        location = "Root"
-    elif isinstance(entity, Group):
-        location = f"Groups/{{{entity.uid}}}"
-    elif isinstance(entity, ObjectBase):
-        location = f"Objects/{{{entity.uid}}}"
-    else:
-        raise TypeError(f"{context}: unsupported visibility entity type.")
-
-    group = project.get(location)
-    if not isinstance(group, h5py.Group):
-        raise ValueError(  # noqa: TRY004 - missing/malformed file metadata
-            f"{context}: missing entity group at {project.name}/{location}."
-        )
-    try:
-        stored_uid = UUID(str(group.attrs["ID"]).strip("{}"))
-    except (KeyError, ValueError, TypeError) as error:
-        raise ValueError(f"{context}: malformed entity UID at {group.name}.") from error
-    if stored_uid != entity.uid:
-        raise ValueError(f"{context}: stored entity UID differs at {group.name}.")
-    return stored_visibility(group.attrs, context=f"{context} ({group.name})")

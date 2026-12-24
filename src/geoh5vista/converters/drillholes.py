@@ -14,7 +14,7 @@ from geoh5py.groups.drillhole import DrillholeGroup
 from geoh5py.objects.drillhole import Drillhole
 from geoh5py.shared.concatenation.drillhole import ConcatenatedDrillhole
 
-from ..visibility import entity_visibility
+from ..io._visibility import entity_visibility
 from .metadata import add_entity_metadata
 
 __all__ = (

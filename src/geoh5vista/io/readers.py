@@ -15,8 +15,8 @@ from geoh5py.workspace.workspace import Workspace
 from ..converters.dispatch import entities_to_vtk
 from ..converters.registry import SUPPORTED
 from ..models import HierarchyEntity
-from ..visibility import entity_visibility
 from ._hdf5 import project_group
+from ._visibility import entity_visibility
 from .hierarchy import read_hierarchy, snapshot_hierarchy
 
 __all__ = ("FUNCTION_DISPLAY_NAMES", "MODULE_DISPLAY_NAME", "read_geoh5")

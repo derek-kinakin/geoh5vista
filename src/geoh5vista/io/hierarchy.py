@@ -27,8 +27,8 @@ from geoh5py.workspace.workspace import TYPE_UID_TO_CLASS
 
 from ..converters.registry import CONVERTERS
 from ..models import HierarchyEntity, WorkspaceHierarchy
-from ..visibility import stored_visibility
 from ._hdf5 import dataset, group, project_group, text, uid
+from ._visibility import stored_visibility
 
 _CONCATENATOR_MEMBERS = (DrillholeGroup, IntegratorDrillholeGroup)
 _CONCATENATOR_NAMES = frozenset(f"Concatenator{m.__name__}" for m in _CONCATENATOR_MEMBERS)

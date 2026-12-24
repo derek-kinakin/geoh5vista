@@ -1,14 +1,21 @@
-"""Constants used in geoh5vista."""
+"""Deprecated; conversion capabilities live in :mod:`geoh5vista.converters.registry`."""
 
-from .converters.registry import CONVERTERS, SUPPORTED
+import warnings
 
-__all__ = [
-    "CONVERTERS",
-    "DATASKIP",
-    "GEOH5SKIP",
-    "SUPPORTED"
-]
+warnings.warn(
+    "geoh5vista.constants is deprecated and will be removed in 0.17; "
+    "use geoh5vista.converters.registry instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
 
+from .converters.registry import _DATASKIP, CONVERTERS, SUPPORTED
+
+__all__ = ("CONVERTERS", "SUPPORTED")
+
+# Importable until removal for existing callers, but not re-exported.
+# DATASKIP is used privately by geoh5vista.converters.arrays; GEOH5SKIP is unused.
+DATASKIP = _DATASKIP
 
 GEOH5SKIP = [
     "ReferencedData",
@@ -37,16 +44,4 @@ GEOH5SKIP = [
     "CustomGroup",
     "Maxwell plate",
     "ioGAS Points"
-]
-
-DATASKIP = [
-    'Azimuth',
-    'DEPTH (Static-Survey)',
-    'Dip',
-    'Visual Parameters',
-    'UserComments',
-    '__SAVED_CROSSPLOT_VISUAL_PARAMETERS__',
-    'ioGAS Points',
-    'Maxwell plate',
-    'Loop radius'
 ]

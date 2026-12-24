@@ -9,8 +9,7 @@ from geoh5py.groups.base import Group
 from geoh5py.groups.root import RootGroup
 from geoh5py.objects.object_base import ObjectBase
 
-from ..utilities import get_gh5_entity_colour
-from ..visibility import entity_visibility
+from ..io._visibility import entity_visibility
 
 __all__ = (
     "FUNCTION_DISPLAY_NAMES",
@@ -24,6 +23,18 @@ FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     "add_entity_metadata": "Add Entity Metadata",
     "restore_entity_metadata": "Restore Entity Metadata",
 }
+
+
+def _entity_colour(entity: ObjectBase) -> list[int]:
+    """Return the object's Visual Parameters RGB colour, or black when unset."""
+    visual_parameters = entity.get_data("Visual Parameters")
+    if not visual_parameters:
+        return [0, 0, 0]
+    colour = getattr(visual_parameters[0], "colour", None)
+    if colour is None:
+        return [0, 0, 0]
+    return [colour[0], colour[1], colour[2]]
+
 
 def add_entity_metadata[T: pyvista.DataObject](output: T, entity: ObjectBase | Group) -> T:
     """Add geoh5 entity metadata to a VTK object as a user_dict.
@@ -60,7 +71,7 @@ def add_entity_metadata[T: pyvista.DataObject](output: T, entity: ObjectBase | G
         },
         "display": {
             "name": entity.name,
-            "colour": get_gh5_entity_colour(entity) if isinstance(entity, ObjectBase)
+            "colour": _entity_colour(entity) if isinstance(entity, ObjectBase)
             else [255, 255, 255],
             "visible": entity_visibility(entity),
         },
