@@ -112,6 +112,12 @@ def get_gh5_entity_colour(gh5_entity: ObjectBase) -> list[int]:
 def normalize_visibility(value: Any) -> bool:
     """Convert a legacy visibility value to a Python ``bool``.
 
+    .. deprecated:: 0.15
+        Will be removed in 0.17. Its lenient rules can disagree with the
+        stored entity checkbox. Use ``visible`` from :func:`geoh5vista.catalog_geoh5`
+        or :func:`geoh5vista.read_workspace_hierarchy` records, or
+        ``user_dict["geoh5"]["display"]["visible"]`` on converted datasets.
+
     geoh5py may report visibility in several forms depending on the entity
     type and how it was loaded (e.g. ``np.int8(0)`` when read from file).
     This general-purpose coercion also accepts view records. It does not resolve
@@ -137,17 +143,28 @@ def normalize_visibility(value: Any) -> bool:
         ``True`` if the entity should be considered visible.
 
     """
+    warnings.warn(
+        "geoh5vista.utilities.normalize_visibility is deprecated and will be removed "
+        "in 0.17; use the stored 'visible' field from catalog_geoh5, "
+        "read_workspace_hierarchy, or converted dataset display metadata instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return _normalize_visibility(value)
+
+
+def _normalize_visibility(value: Any) -> bool:
     if value is None:
         return True
     if isinstance(value, dict):
         if "Visible" in value:
-            return normalize_visibility(value["Visible"])
+            return _normalize_visibility(value["Visible"])
     elif isinstance(value, (bool, int, np.bool_, np.integer)):
         return bool(value)
     elif isinstance(value, (np.ndarray, list, tuple)):
         arr = np.asarray(value)
         if arr.dtype.names and "Visible" in arr.dtype.names:
-            return normalize_visibility(arr["Visible"])
+            return _normalize_visibility(arr["Visible"])
         if arr.size == 0:
             return False
         if arr.dtype.kind in "biu":
@@ -157,6 +174,6 @@ def normalize_visibility(value: Any) -> bool:
         f"Unrecognized visibility value {value!r} ({type(value).__name__}); "
         "treating as visible.",
         UserWarning,
-        stacklevel=2,
+        stacklevel=3,
     )
     return True

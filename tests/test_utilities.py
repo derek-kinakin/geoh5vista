@@ -69,8 +69,16 @@ def test_check_orthogonal_uses_absolute_dot_product_tolerance(axis_v, expected):
     ],
 )
 def test_normalize_visibility(value, expected):
-    result = normalize_visibility(value)
+    with pytest.deprecated_call():
+        result = normalize_visibility(value)
     assert result is expected
+
+
+def test_normalize_visibility_warns_once_at_caller():
+    with pytest.warns(DeprecationWarning, match="removed in 0.17") as record:
+        assert normalize_visibility({"Visible": np.int8(0)}) is False
+    assert len(record) == 1
+    assert record[0].filename == __file__
 
 
 @pytest.mark.parametrize(
@@ -78,5 +86,9 @@ def test_normalize_visibility(value, expected):
     ["yes", 1.0, {"Other": 1}, object(), np.array(["a"])],
 )
 def test_normalize_visibility_unrecognized_warns_and_is_visible(value):
-    with pytest.warns(UserWarning, match="Unrecognized visibility value"):
+    with (
+        pytest.deprecated_call(),
+        pytest.warns(UserWarning, match="Unrecognized visibility value") as record,
+    ):
         assert normalize_visibility(value) is True
+    assert record[0].filename == __file__

@@ -14,6 +14,10 @@
   `FUNCTION_DISPLAY_NAMES`, `MODULE_DISPLAY_NAME`, and `geoh5vista.hierarchy`'s
   private HDF5 helpers (`dataset`, `group`, `text`, `uid`) remain importable
   until removal but are no longer re-exported by `import *`.
+- Deprecated `geoh5vista.utilities.normalize_visibility` (removal in 0.17). It
+  now emits a `DeprecationWarning`; results are unchanged. Use the stored
+  `visible` field from `catalog_geoh5`/`read_workspace_hierarchy` records or
+  converted datasets' `user_dict["geoh5"]["display"]["visible"]` instead.
 
 ## 0.14.1 - 2026-12-19
 
