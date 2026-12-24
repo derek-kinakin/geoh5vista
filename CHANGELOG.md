@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.15.0 - 2026-12-24
 
 - Deprecated the top-level compatibility modules `geoh5vista.blockmodel`,
   `curve`, `data`, `drillholes`, `grid2d`, `label`, `points`, `slicer`,
