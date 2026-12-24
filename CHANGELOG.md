@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.16.0 - 2026-12-24
 
 - **Breaking:** removed the top-level modules deprecated in 0.15.0:
   `geoh5vista.blockmodel`, `catalog`, `constants`, `curve`, `data`,
