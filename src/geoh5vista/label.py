@@ -8,18 +8,19 @@ warnings.warn(
     stacklevel=2,
 )
 
+from .converters import label as _label
 from .converters.label import (
-    FUNCTION_DISPLAY_NAMES,
-    MODULE_DISPLAY_NAME,
     get_label_text,
     label_geom_to_vtk,
     label_to_vtk,
 )
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
-    "MODULE_DISPLAY_NAME",
     "get_label_text",
     "label_geom_to_vtk",
     "label_to_vtk",
 )
+
+# Deprecated display metadata stays importable until removal but is not re-exported.
+MODULE_DISPLAY_NAME = _label.MODULE_DISPLAY_NAME
+FUNCTION_DISPLAY_NAMES = _label.FUNCTION_DISPLAY_NAMES

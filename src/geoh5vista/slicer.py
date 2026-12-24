@@ -8,10 +8,11 @@ warnings.warn(
     stacklevel=2,
 )
 
-from .converters.slicer import (
-    FUNCTION_DISPLAY_NAMES,
-    MODULE_DISPLAY_NAME,
-    slicer_to_vtk_plane,
-)
+from .converters import slicer as _slicer
+from .converters.slicer import slicer_to_vtk_plane
 
-__all__ = ("FUNCTION_DISPLAY_NAMES", "MODULE_DISPLAY_NAME", "slicer_to_vtk_plane")
+__all__ = ("slicer_to_vtk_plane",)
+
+# Deprecated display metadata stays importable until removal but is not re-exported.
+MODULE_DISPLAY_NAME = _slicer.MODULE_DISPLAY_NAME
+FUNCTION_DISPLAY_NAMES = _slicer.FUNCTION_DISPLAY_NAMES

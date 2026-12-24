@@ -8,9 +8,8 @@ warnings.warn(
     stacklevel=2,
 )
 
+from .converters import curve as _curve
 from .converters.curve import (
-    FUNCTION_DISPLAY_NAMES,
-    MODULE_DISPLAY_NAME,
     curve_geom_to_vtk,
     curve_to_vtk,
     vtk_geom_to_curve,
@@ -18,10 +17,12 @@ from .converters.curve import (
 )
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
-    "MODULE_DISPLAY_NAME",
     "curve_geom_to_vtk",
     "curve_to_vtk",
     "vtk_geom_to_curve",
     "vtk_to_curve",
 )
+
+# Deprecated display metadata stays importable until removal but is not re-exported.
+MODULE_DISPLAY_NAME = _curve.MODULE_DISPLAY_NAME
+FUNCTION_DISPLAY_NAMES = _curve.FUNCTION_DISPLAY_NAMES

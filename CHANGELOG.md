@@ -10,6 +10,10 @@
   `geoh5vista.converters` modules instead; see the
   [migration table](docs/developer-guide.md#deprecated-module-paths).
   Behavior is otherwise unchanged.
+- The deprecated modules' `__all__` now lists only their re-exported functions.
+  `FUNCTION_DISPLAY_NAMES`, `MODULE_DISPLAY_NAME`, and `geoh5vista.hierarchy`'s
+  private HDF5 helpers (`dataset`, `group`, `text`, `uid`) remain importable
+  until removal but are no longer re-exported by `import *`.
 
 ## 0.14.1 - 2026-12-19
 

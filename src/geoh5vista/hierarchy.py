@@ -8,7 +8,7 @@ warnings.warn(
     stacklevel=2,
 )
 
-from .io._hdf5 import dataset, group, text, uid
+from .io import _hdf5
 from .io.hierarchy import (
     HierarchyNode,
     concatenated_object_type,
@@ -21,10 +21,12 @@ __all__ = (
     "HierarchyNode",
     "concatenated_object_type",
     "concatenated_records",
-    "dataset",
-    "group",
     "read_hierarchy",
     "read_workspace_hierarchy",
-    "text",
-    "uid",
 )
+
+# Private HDF5 helpers, importable until removal for existing callers but not re-exported.
+dataset = _hdf5.dataset
+group = _hdf5.group
+text = _hdf5.text
+uid = _hdf5.uid

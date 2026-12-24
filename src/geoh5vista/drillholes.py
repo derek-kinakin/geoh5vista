@@ -10,25 +10,23 @@ warnings.warn(
     stacklevel=2,
 )
 
-from .converters.drillholes import (
-    MODULE_DISPLAY_NAME,
-    drillhole_to_vtk,
-    drillholes_to_vtk,
-)
+from .converters import drillholes as _drillholes
+from .converters.drillholes import drillhole_to_vtk, drillholes_to_vtk
+from .io import drillhole_vtm as _drillhole_vtm
 from .io.drillhole_vtm import read_drillholes, save_drillholes
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
-    "MODULE_DISPLAY_NAME",
     "drillhole_to_vtk",
     "drillholes_to_vtk",
     "read_drillholes",
     "save_drillholes",
 )
 
+# Deprecated display metadata stays importable until removal but is not re-exported.
+MODULE_DISPLAY_NAME: Final[str] = _drillholes.MODULE_DISPLAY_NAME
 FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
-    "drillhole_to_vtk": "Drillhole to VTK",
-    "drillholes_to_vtk": "Drillholes to VTK",
-    "save_drillholes": "Save Drillholes",
-    "read_drillholes": "Read Drillholes",
+    name: label
+    for module in (_drillholes, _drillhole_vtm)
+    for name, label in module.FUNCTION_DISPLAY_NAMES.items()
+    if name in __all__
 }

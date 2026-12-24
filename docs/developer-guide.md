@@ -70,12 +70,16 @@ turns deprecation warnings raised from inside `geoh5vista` into errors.
 | Deprecated module | Replacement |
 |-------------------|-------------|
 | `geoh5vista.blockmodel`, `curve`, `grid2d`, `label`, `points`, `slicer`, `surface` | `geoh5vista.converters.<same name>` |
-| `geoh5vista.data` | `geoh5vista.converters.arrays` (array transfer); `geoh5vista.converters.metadata` (`add_entity_metadata`, `restore_entity_metadata`) |
+| `geoh5vista.data` | `geoh5vista.converters.arrays` (array transfer, `create_value_map`, `get_data_type`); `geoh5vista.converters.metadata` (`add_entity_metadata`, `restore_entity_metadata`) |
 | `geoh5vista.drillholes` | `geoh5vista.converters.drillholes` (`drillhole_to_vtk`, `drillholes_to_vtk`); `geoh5vista.io.drillhole_vtm` (`save_drillholes`, `read_drillholes`) |
 | `geoh5vista.catalog` | Package root or `geoh5vista.io.catalog` (`catalog_geoh5`); `geoh5vista.models` (`EntityMetadata`) |
 | `geoh5vista.hierarchy` | `geoh5vista.io.hierarchy` |
 | `geoh5vista.selective` | Package root or `geoh5vista.io.selective` (`read_geoh5_entities`) |
-| `geoh5vista.wrapper` | Package root, or `geoh5vista.converters.dispatch` (`geoh5wrap`, `vtkwrap`), `geoh5vista.io.readers` (`read_geoh5`), `geoh5vista.io.writers` (`write_geoh5`) |
+| `geoh5vista.wrapper` | Package root, or `geoh5vista.converters.dispatch` (`geoh5wrap`, `vtkwrap`, `entities_to_vtk`, `GEOH5WRAPPERS`, `VTKWRAPPERS`), `geoh5vista.io.readers` (`read_geoh5`), `geoh5vista.io.writers` (`write_geoh5`, `vtk_to_entities`) |
+
+Each deprecated module's `__all__` lists only the functions it re-exports.
+Display-name constants and the private HDF5 helpers in `geoh5vista.hierarchy`
+remain importable until removal but are not part of the compatibility promise.
 
 ## Adding a converter
 

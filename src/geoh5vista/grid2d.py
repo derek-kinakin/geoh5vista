@@ -8,9 +8,8 @@ warnings.warn(
     stacklevel=2,
 )
 
+from .converters import grid2d as _grid2d
 from .converters.grid2d import (
-    FUNCTION_DISPLAY_NAMES,
-    MODULE_DISPLAY_NAME,
     grid2d_geom_to_vtk,
     grid2d_to_vtk,
     vtk_geom_to_grid2d,
@@ -18,10 +17,12 @@ from .converters.grid2d import (
 )
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
-    "MODULE_DISPLAY_NAME",
     "grid2d_geom_to_vtk",
     "grid2d_to_vtk",
     "vtk_geom_to_grid2d",
     "vtk_to_grid2d",
 )
+
+# Deprecated display metadata stays importable until removal but is not re-exported.
+MODULE_DISPLAY_NAME = _grid2d.MODULE_DISPLAY_NAME
+FUNCTION_DISPLAY_NAMES = _grid2d.FUNCTION_DISPLAY_NAMES

@@ -8,9 +8,8 @@ warnings.warn(
     stacklevel=2,
 )
 
+from .converters import points as _points
 from .converters.points import (
-    FUNCTION_DISPLAY_NAMES,
-    MODULE_DISPLAY_NAME,
     points_geom_to_vtk,
     points_to_vtk,
     vtk_geom_to_points,
@@ -18,10 +17,12 @@ from .converters.points import (
 )
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
-    "MODULE_DISPLAY_NAME",
     "points_geom_to_vtk",
     "points_to_vtk",
     "vtk_geom_to_points",
     "vtk_to_points",
 )
+
+# Deprecated display metadata stays importable until removal but is not re-exported.
+MODULE_DISPLAY_NAME = _points.MODULE_DISPLAY_NAME
+FUNCTION_DISPLAY_NAMES = _points.FUNCTION_DISPLAY_NAMES

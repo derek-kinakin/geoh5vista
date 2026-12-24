@@ -2,8 +2,10 @@
 
 import ast
 import os
+import re
 import subprocess
 import sys
+import warnings
 from importlib import import_module
 from importlib.util import resolve_name
 from pathlib import Path
@@ -44,6 +46,17 @@ def test_legacy_modules_warn_and_remain_importable(name, replacement):
         module = import_module(f"geoh5vista.{name}")
     assert module.__name__ == f"geoh5vista.{name}"
     assert replacement in str(captured[0].message)
+
+
+@pytest.mark.parametrize(("name", "replacement"), COMPATIBILITY_MODULES)
+def test_legacy_module_exports_are_canonical_objects(name, replacement):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        module = import_module(f"geoh5vista.{name}")
+    canonical = [import_module(path) for path in re.findall(r"geoh5vista\.[\w.]+", replacement)]
+    for export in module.__all__:
+        value = getattr(module, export)
+        assert any(getattr(source, export, None) is value for source in canonical), export
 
 
 def test_package_root_exports_use_canonical_modules():

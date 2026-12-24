@@ -8,9 +8,8 @@ warnings.warn(
     stacklevel=2,
 )
 
+from .converters import blockmodel as _blockmodel
 from .converters.blockmodel import (
-    FUNCTION_DISPLAY_NAMES,
-    MODULE_DISPLAY_NAME,
     blockmodel_grid_geom_to_image_vtk,
     blockmodel_grid_geom_to_structured_vtk,
     blockmodel_to_vtk,
@@ -20,8 +19,6 @@ from .converters.blockmodel import (
 )
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
-    "MODULE_DISPLAY_NAME",
     "blockmodel_grid_geom_to_image_vtk",
     "blockmodel_grid_geom_to_structured_vtk",
     "blockmodel_to_vtk",
@@ -29,3 +26,7 @@ __all__ = (
     "vtk_geom_to_blockmodel",
     "vtk_to_blockmodel",
 )
+
+# Deprecated display metadata stays importable until removal but is not re-exported.
+MODULE_DISPLAY_NAME = _blockmodel.MODULE_DISPLAY_NAME
+FUNCTION_DISPLAY_NAMES = _blockmodel.FUNCTION_DISPLAY_NAMES
