@@ -24,7 +24,7 @@ COMPATIBILITY_MODULES = (
     ("points", "geoh5vista.converters.points"),
     ("slicer", "geoh5vista.converters.slicer"),
     ("surface", "geoh5vista.converters.surface"),
-    ("catalog", "geoh5vista.io.catalog"),
+    ("catalog", "geoh5vista.io.catalog and geoh5vista.models"),
     ("hierarchy", "geoh5vista.io.hierarchy"),
     ("selective", "geoh5vista.io.selective"),
     ("constants", "geoh5vista.converters.registry"),
@@ -68,12 +68,42 @@ def test_legacy_module_exports_are_canonical_objects(name, replacement):
         assert any(getattr(source, export, None) is value for source in canonical), export
 
 
+DISPLAY_NAME_MODULES = (
+    *(
+        f"geoh5vista.converters.{name}"
+        for name in (
+            "arrays", "blockmodel", "curve", "dispatch", "drillholes", "grid2d",
+            "label", "metadata", "points", "slicer", "surface",
+        )
+    ),
+    "geoh5vista.io.drillhole_vtm",
+    "geoh5vista.io.readers",
+    "geoh5vista.io.writers",
+)
+
+
+@pytest.mark.parametrize("path", DISPLAY_NAME_MODULES)
+def test_display_names_are_deprecated(path):
+    module = import_module(path)
+    for name in ("MODULE_DISPLAY_NAME", "FUNCTION_DISPLAY_NAMES"):
+        assert name not in module.__all__
+        with pytest.warns(DeprecationWarning, match=f"{path}.{name} is deprecated") as record:
+            value = getattr(module, name)
+        assert value is getattr(module, f"_{name}")
+        assert record[0].filename == __file__
+    with pytest.deprecated_call():
+        exec(f"from {path} import FUNCTION_DISPLAY_NAMES", {})
+    with pytest.raises(AttributeError):
+        _ = module.missing
+
+
 def test_package_root_exports_use_canonical_modules():
     from geoh5vista.converters.dispatch import geoh5wrap, vtkwrap
-    from geoh5vista.io.catalog import EntityMetadata, catalog_geoh5
+    from geoh5vista.io.catalog import catalog_geoh5
     from geoh5vista.io.readers import read_geoh5
     from geoh5vista.io.selective import read_geoh5_entities
     from geoh5vista.io.writers import write_geoh5
+    from geoh5vista.models import EntityMetadata
 
     assert geoh5vista.EntityMetadata is EntityMetadata
     assert geoh5vista.catalog_geoh5 is catalog_geoh5

@@ -24,5 +24,5 @@ __all__ = (
 )
 
 # Deprecated display metadata stays importable until removal but is not re-exported.
-MODULE_DISPLAY_NAME = _surface.MODULE_DISPLAY_NAME
-FUNCTION_DISPLAY_NAMES = _surface.FUNCTION_DISPLAY_NAMES
+MODULE_DISPLAY_NAME = _surface._MODULE_DISPLAY_NAME
+FUNCTION_DISPLAY_NAMES = _surface._FUNCTION_DISPLAY_NAMES

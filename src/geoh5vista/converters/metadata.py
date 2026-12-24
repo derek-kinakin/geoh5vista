@@ -9,20 +9,27 @@ from geoh5py.groups.base import Group
 from geoh5py.groups.root import RootGroup
 from geoh5py.objects.object_base import ObjectBase
 
+from .._deprecation import deprecated_attributes
 from ..io._visibility import entity_visibility
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
-    "MODULE_DISPLAY_NAME",
     "add_entity_metadata",
     "restore_entity_metadata",
 )
 
-MODULE_DISPLAY_NAME: Final[str] = "Metadata"
-FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
+_MODULE_DISPLAY_NAME: Final[str] = "Metadata"
+_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     "add_entity_metadata": "Add Entity Metadata",
     "restore_entity_metadata": "Restore Entity Metadata",
 }
+
+__getattr__ = deprecated_attributes(
+    __name__,
+    {
+        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
+        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
+    },
+)
 
 
 def _entity_colour(entity: ObjectBase) -> list[int]:

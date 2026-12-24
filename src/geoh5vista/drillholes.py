@@ -23,10 +23,10 @@ __all__ = (
 )
 
 # Deprecated display metadata stays importable until removal but is not re-exported.
-MODULE_DISPLAY_NAME: Final[str] = _drillholes.MODULE_DISPLAY_NAME
+MODULE_DISPLAY_NAME: Final[str] = _drillholes._MODULE_DISPLAY_NAME
 FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     name: label
     for module in (_drillholes, _drillhole_vtm)
-    for name, label in module.FUNCTION_DISPLAY_NAMES.items()
+    for name, label in module._FUNCTION_DISPLAY_NAMES.items()
     if name in __all__
 }

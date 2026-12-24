@@ -15,11 +15,10 @@ from geoh5py.objects.drillhole import Drillhole
 from geoh5py.objects.object_base import ObjectBase
 from geoh5py.objects.surface import Surface
 
+from .._deprecation import deprecated_attributes
 from .registry import _DATASKIP
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
-    "MODULE_DISPLAY_NAME",
     "add_data_to_geoh5",
     "add_data_to_vtk",
     "add_data_to_vtk_grid",
@@ -29,8 +28,8 @@ __all__ = (
 )
 
 
-MODULE_DISPLAY_NAME: Final[str] = "Arrays"
-FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
+_MODULE_DISPLAY_NAME: Final[str] = "Arrays"
+_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     "add_data_to_vtk": "Add Data to VTK",
     "add_drillhole_interval_data_to_vtk": "Add Drillhole Interval Data to VTK",
     "add_data_to_vtk_grid": "Add Data to VTK Grid",
@@ -38,6 +37,14 @@ FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     "add_grid_data_to_geoh5": "Add Grid Data to GeoH5",
     "get_vtk_array_association": "Get VTK Array Association",
 }
+
+__getattr__ = deprecated_attributes(
+    __name__,
+    {
+        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
+        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
+    },
+)
 
 
 def add_data_to_vtk(output: pyvista.DataSet, entity: ObjectBase) -> pyvista.DataSet:

@@ -89,3 +89,16 @@ export only cells matching the first cell's type. See
 [writing and coordinate precision](conversion-reference.md#writing-and-coordinate-precision)
 and the [supported-entity table](conversion-reference.md#current-status-of-supported-geoh5-entities)
 before exporting.
+
+## Examples
+
+The repository's [examples](https://github.com/derek-kinakin/geoh5vista/tree/main/examples)
+are runnable scripts that create their own small workspaces, so they need no
+external files:
+
+- `write_and_select.py` writes PyVista datasets, catalogs the workspace, and
+  loads one object by UID.
+- `explore_hierarchy.py` prints the native hierarchy and filters a read by
+  visibility.
+- `drillholes.py` converts drillholes to nested blocks and saves them as VTM;
+  pass `--plot` to view them.

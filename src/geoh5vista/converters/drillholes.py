@@ -14,21 +14,28 @@ from geoh5py.groups.drillhole import DrillholeGroup
 from geoh5py.objects.drillhole import Drillhole
 from geoh5py.shared.concatenation.drillhole import ConcatenatedDrillhole
 
+from .._deprecation import deprecated_attributes
 from ..io._visibility import entity_visibility
 from .metadata import add_entity_metadata
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
-    "MODULE_DISPLAY_NAME",
     "drillhole_to_vtk",
     "drillholes_to_vtk",
 )
 
-MODULE_DISPLAY_NAME: Final[str] = "Drillholes"
-FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
+_MODULE_DISPLAY_NAME: Final[str] = "Drillholes"
+_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     "drillhole_to_vtk": "Drillhole to VTK",
     "drillholes_to_vtk": "Drillholes to VTK",
 }
+
+__getattr__ = deprecated_attributes(
+    __name__,
+    {
+        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
+        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
+    },
+)
 
 
 @dataclass

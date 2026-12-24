@@ -34,6 +34,6 @@ MODULE_DISPLAY_NAME: Final[str] = "Wrapper"
 FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     name: label
     for module in (_dispatch, _readers, _writers)
-    for name, label in module.FUNCTION_DISPLAY_NAMES.items()
+    for name, label in module._FUNCTION_DISPLAY_NAMES.items()
     if name in __all__
 }

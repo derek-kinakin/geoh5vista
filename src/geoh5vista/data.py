@@ -41,6 +41,6 @@ MODULE_DISPLAY_NAME: Final[str] = "Data"
 FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     name: label
     for module in (_arrays, _metadata)
-    for name, label in module.FUNCTION_DISPLAY_NAMES.items()
+    for name, label in module._FUNCTION_DISPLAY_NAMES.items()
     if name in __all__
 }

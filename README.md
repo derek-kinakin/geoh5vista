@@ -62,7 +62,8 @@ composites cannot be written back as drillholes.
 | Slicer / Label | PolyData | Yes | No |
 
 For cataloging, selective loading, drillholes, and more examples, see the
-[user guide](https://github.com/derek-kinakin/geoh5vista/blob/main/docs/user-guide.md).
+[user guide](https://github.com/derek-kinakin/geoh5vista/blob/main/docs/user-guide.md)
+and the runnable [examples](https://github.com/derek-kinakin/geoh5vista/tree/main/examples).
 For detailed conversion rules and limitations, see the
 [conversion reference](https://github.com/derek-kinakin/geoh5vista/blob/main/docs/conversion-reference.md).
 

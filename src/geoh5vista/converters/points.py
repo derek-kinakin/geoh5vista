@@ -8,12 +8,11 @@ import pyvista
 from geoh5py.objects.points import Points
 from geoh5py.workspace.workspace import Workspace
 
+from .._deprecation import deprecated_attributes
 from .arrays import add_data_to_geoh5, add_data_to_vtk
 from .metadata import add_entity_metadata, restore_entity_metadata
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
-    "MODULE_DISPLAY_NAME",
     "points_geom_to_vtk",
     "points_to_vtk",
     "vtk_geom_to_points",
@@ -21,13 +20,21 @@ __all__ = (
 )
 
 
-MODULE_DISPLAY_NAME: Final[str] = "Points"
-FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
+_MODULE_DISPLAY_NAME: Final[str] = "Points"
+_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     "points_geom_to_vtk": "Points Geometry to VTK",
     "points_to_vtk": "Points to VTK",
     "vtk_geom_to_points": "VTK Geometry to Points",
     "vtk_to_points": "VTK to Points",
 }
+
+__getattr__ = deprecated_attributes(
+    __name__,
+    {
+        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
+        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
+    },
+)
 
 
 def points_geom_to_vtk(pts: Points) -> pyvista.PointSet:

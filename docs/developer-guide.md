@@ -8,7 +8,7 @@ Clone the repository and work from its root. With Python 3.12 or newer:
 python -m pip install -e ".[dev]"
 python -m pytest
 python -m pytest tests/test_points.py
-python -m ruff check src tests
+python -m ruff check src tests examples
 ```
 
 Alternatively, with [Hatch](https://hatch.pypa.io/), `hatch run test` runs
@@ -16,23 +16,42 @@ the default environment's tests, and `hatch run test:pytest tests/test_points.py
 runs a focused test in the test environment. See the
 [test guide](../tests/README.md) for the suite layout and test-writing advice.
 Lint rules and the ruff version are pinned in `pyproject.toml`; the `Tests`
-GitHub workflow runs `ruff check src tests` and the test suite on Ubuntu and
+GitHub workflow runs `ruff check src tests examples` and the test suite on Ubuntu and
 Windows for pushes to `main` and pull requests, and publishing to PyPI
 requires it to pass.
 `assets/` is gitignored, so example geoh5 files there are not provided by a
 fresh checkout. Small synthetic fixtures are often preferable for focused
-converter tests.
+converter tests. The scripts in `examples/` use synthetic data and only the
+supported API; `tests/test_examples.py` runs each of them.
 
 ## Library organization
 
 The library separates native file discovery/loading from conversion to
-PyVista. The package-level API remains the recommended starting point:
+PyVista.
+
+### Public API
+
+The supported API is:
+
+- names exported from the package root (`geoh5vista.__all__`), the recommended
+  starting point;
+- the public names (each module's `__all__`) of the canonical modules in the
+  table below; and
+- the detached records in `geoh5vista.models`.
 
 ```python
 from geoh5vista import catalog_geoh5, geoh5wrap, read_geoh5, read_geoh5_entities, write_geoh5
 ```
 
-For lower-level operations, use these canonical modules:
+Modules and names that start with an underscore, such as
+`geoh5vista.io._hdf5` and `geoh5vista.io._visibility`, are private and may
+change without notice. `geoh5vista.io` and `geoh5vista.converters` export
+nothing themselves; import the concrete module. Each module's
+`MODULE_DISPLAY_NAME` and `FUNCTION_DISPLAY_NAMES` are deprecated, warn on
+access, and will be removed in 0.17. Deprecated top-level modules are listed
+[below](#deprecated-module-paths).
+
+Canonical modules:
 
 | Module | Responsibility |
 |--------|----------------|

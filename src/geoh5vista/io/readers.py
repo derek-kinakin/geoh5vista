@@ -12,6 +12,7 @@ from geoh5py.groups.drillhole import DrillholeGroup
 from geoh5py.objects.drillhole import Drillhole
 from geoh5py.workspace.workspace import Workspace
 
+from .._deprecation import deprecated_attributes
 from ..converters.dispatch import entities_to_vtk
 from ..converters.registry import SUPPORTED
 from ..models import HierarchyEntity
@@ -19,10 +20,18 @@ from ._hdf5 import project_group
 from ._visibility import entity_visibility
 from .hierarchy import read_hierarchy, snapshot_hierarchy
 
-__all__ = ("FUNCTION_DISPLAY_NAMES", "MODULE_DISPLAY_NAME", "read_geoh5")
+__all__ = ("read_geoh5")
 
-MODULE_DISPLAY_NAME: Final[str] = "Readers"
-FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {"read_geoh5": "Read Geoh5"}
+_MODULE_DISPLAY_NAME: Final[str] = "Readers"
+_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {"read_geoh5": "Read Geoh5"}
+
+__getattr__ = deprecated_attributes(
+    __name__,
+    {
+        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
+        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
+    },
+)
 
 
 def _apply_hierarchy_parent_uids(

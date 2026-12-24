@@ -11,12 +11,11 @@ from geoh5py.objects.object_base import ObjectBase
 from geoh5py.shared.utils import xy_rotation_matrix
 from geoh5py.workspace.workspace import Workspace
 
+from .._deprecation import deprecated_attributes
 from .arrays import add_data_to_vtk_grid, add_grid_data_to_geoh5
 from .metadata import add_entity_metadata, restore_entity_metadata
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
-    "MODULE_DISPLAY_NAME",
     "blockmodel_grid_geom_to_image_vtk",
     "blockmodel_grid_geom_to_structured_vtk",
     "blockmodel_to_vtk",
@@ -26,8 +25,8 @@ __all__ = (
 )
 
 
-MODULE_DISPLAY_NAME: Final[str] = "BlockModel"
-FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
+_MODULE_DISPLAY_NAME: Final[str] = "BlockModel"
+_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     "get_blockmodel_shape": "BlockModel Shape",
     "blockmodel_grid_geom_to_image_vtk": "BlockModel Geometry to Image VTK",
     "blockmodel_grid_geom_to_structured_vtk": "BlockModel Geometry to Structured VTK",
@@ -35,6 +34,14 @@ FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     "vtk_geom_to_blockmodel": "VTK Geometry to BlockModel",
     "vtk_to_blockmodel": "VTK to BlockModel",
 }
+
+__getattr__ = deprecated_attributes(
+    __name__,
+    {
+        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
+        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
+    },
+)
 
 
 def get_blockmodel_shape(bm: BlockModel) -> tuple[int, int, int]:

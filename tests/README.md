@@ -13,6 +13,7 @@ Deprecation warnings raised from inside `geoh5vista` fail the run.
 Package boundaries and discovery:
 
 - `test_imports.py` - Package boundaries, lightweight imports, and deprecated compatibility modules
+- `test_examples.py` - Runs each script in `examples/` and rejects deprecated imports
 - `test_models.py` - Detached hierarchy records, lookup, traversal, and validation
 - `test_catalog.py` - Metadata-only discovery and its no-payload/no-VTK contract
 - `test_hierarchy.py` - Shared native hierarchy, root aliases, and rootless forests

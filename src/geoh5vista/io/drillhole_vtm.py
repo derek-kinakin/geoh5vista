@@ -8,13 +8,23 @@ from typing import Final
 import numpy as np
 import pyvista
 
-__all__ = ("FUNCTION_DISPLAY_NAMES", "MODULE_DISPLAY_NAME", "read_drillholes", "save_drillholes")
+from .._deprecation import deprecated_attributes
 
-MODULE_DISPLAY_NAME: Final[str] = "Drillhole VTM"
-FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
+__all__ = ("read_drillholes", "save_drillholes")
+
+_MODULE_DISPLAY_NAME: Final[str] = "Drillhole VTM"
+_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     "save_drillholes": "Save Drillholes",
     "read_drillholes": "Read Drillholes",
 }
+
+__getattr__ = deprecated_attributes(
+    __name__,
+    {
+        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
+        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
+    },
+)
 
 
 def save_drillholes(data: pyvista.MultiBlock, filename: str | Path) -> None:

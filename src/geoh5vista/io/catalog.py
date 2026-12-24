@@ -15,7 +15,7 @@ from ..models import EntityMetadata
 from ._hdf5 import project_group
 from .hierarchy import read_colours, read_hierarchy, snapshot_hierarchy
 
-__all__ = ("EntityMetadata", "catalog_geoh5")
+__all__ = ("catalog_geoh5",)
 
 
 def _read_catalog(file: h5py.File) -> list[EntityMetadata]:

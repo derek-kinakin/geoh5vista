@@ -10,12 +10,11 @@ from geoh5py.objects.grid2d import Grid2D
 from geoh5py.shared.utils import xy_rotation_matrix, yz_rotation_matrix
 from geoh5py.workspace.workspace import Workspace
 
+from .._deprecation import deprecated_attributes
 from .arrays import add_data_to_geoh5, add_data_to_vtk
 from .metadata import add_entity_metadata, restore_entity_metadata
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
-    "MODULE_DISPLAY_NAME",
     "grid2d_geom_to_vtk",
     "grid2d_to_vtk",
     "vtk_geom_to_grid2d",
@@ -23,13 +22,21 @@ __all__ = (
 )
 
 
-MODULE_DISPLAY_NAME: Final[str] = "Grid2D"
-FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
+_MODULE_DISPLAY_NAME: Final[str] = "Grid2D"
+_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     "grid2d_geom_to_vtk": "Grid2D Geometry to VTK",
     "grid2d_to_vtk": "Grid2D to VTK",
     "vtk_geom_to_grid2d": "VTK Geometry to Grid2D",
     "vtk_to_grid2d": "VTK to Grid2D",
 }
+
+__getattr__ = deprecated_attributes(
+    __name__,
+    {
+        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
+        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
+    },
+)
 
 
 def grid2d_geom_to_vtk(grd: Grid2D) -> pyvista.ImageData:

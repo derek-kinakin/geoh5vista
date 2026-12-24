@@ -24,5 +24,5 @@ __all__ = (
 )
 
 # Deprecated display metadata stays importable until removal but is not re-exported.
-MODULE_DISPLAY_NAME = _grid2d.MODULE_DISPLAY_NAME
-FUNCTION_DISPLAY_NAMES = _grid2d.FUNCTION_DISPLAY_NAMES
+MODULE_DISPLAY_NAME = _grid2d._MODULE_DISPLAY_NAME
+FUNCTION_DISPLAY_NAMES = _grid2d._FUNCTION_DISPLAY_NAMES

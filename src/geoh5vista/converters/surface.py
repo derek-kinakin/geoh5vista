@@ -10,12 +10,11 @@ from geoh5py.objects.object_base import ObjectBase
 from geoh5py.objects.surface import Surface
 from geoh5py.workspace.workspace import Workspace
 
+from .._deprecation import deprecated_attributes
 from .arrays import add_data_to_geoh5, add_data_to_vtk
 from .metadata import add_entity_metadata, restore_entity_metadata
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
-    "MODULE_DISPLAY_NAME",
     "surface_geom_to_vtk",
     "surface_to_vtk",
     "vtk_geom_to_surface",
@@ -23,13 +22,21 @@ __all__ = (
 )
 
 
-MODULE_DISPLAY_NAME: Final[str] = "Surface"
-FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
+_MODULE_DISPLAY_NAME: Final[str] = "Surface"
+_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     "surface_geom_to_vtk": "Surface Geometry to VTK",
     "surface_to_vtk": "Surface to VTK",
     "vtk_geom_to_surface": "VTK Geometry to Surface",
     "vtk_to_surface": "VTK to Surface",
 }
+
+__getattr__ = deprecated_attributes(
+    __name__,
+    {
+        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
+        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
+    },
+)
 
 
 def _validate_surface_geometry(vertices: np.ndarray | None, cells: np.ndarray | None) -> None:

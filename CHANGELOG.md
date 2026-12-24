@@ -25,6 +25,12 @@
   `CONVERTERS`/`SUPPORTED` live in `geoh5vista.converters.registry`. `DATASKIP`
   and the unused `GEOH5SKIP` remain importable until removal but are no longer
   re-exported.
+- Deprecated every module's `MODULE_DISPLAY_NAME` and `FUNCTION_DISPLAY_NAMES`
+  (removal in 0.17); accessing them now warns. geoh5vista does not use them.
+- `geoh5vista.io.catalog` no longer lists `EntityMetadata` in `__all__`; import
+  it from the package root or `geoh5vista.models`.
+- Documented the supported public API in the developer guide and added
+  runnable, tested examples that use synthetic data.
 
 ## 0.14.1 - 2026-12-19
 

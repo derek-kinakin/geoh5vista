@@ -51,6 +51,7 @@ include = [
   "src/geoh5vista",
   "tests",
   "docs",
+  "examples",
   "README.md",
   "CHANGELOG.md",
   "LICENSE",

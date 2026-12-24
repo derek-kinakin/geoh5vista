@@ -15,23 +15,30 @@ import numpy as np
 import pyvista
 from geoh5py.objects.label import Label
 
+from .._deprecation import deprecated_attributes
 from .metadata import add_entity_metadata
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
-    "MODULE_DISPLAY_NAME",
     "get_label_text",
     "label_geom_to_vtk",
     "label_to_vtk",
 )
 
 
-MODULE_DISPLAY_NAME: Final[str] = "Label"
-FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
+_MODULE_DISPLAY_NAME: Final[str] = "Label"
+_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     "get_label_text": "Get Label Text",
     "label_geom_to_vtk": "Label Geometry to VTK",
     "label_to_vtk": "Label to VTK",
 }
+
+__getattr__ = deprecated_attributes(
+    __name__,
+    {
+        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
+        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
+    },
+)
 
 _LABEL_POSITION_KEY: Final[str] = "Label position"
 _TARGET_POSITION_KEY: Final[str] = "Target position"

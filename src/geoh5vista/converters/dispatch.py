@@ -12,6 +12,7 @@ from geoh5py.objects.drillhole import Drillhole
 from geoh5py.objects.object_base import ObjectBase
 from geoh5py.workspace.workspace import Workspace
 
+from .._deprecation import deprecated_attributes
 from ..io._visibility import entity_visibility
 from .blockmodel import vtk_to_blockmodel
 from .curve import vtk_to_curve
@@ -22,9 +23,7 @@ from .registry import CONVERTERS
 from .surface import vtk_to_surface
 
 __all__ = (
-    "FUNCTION_DISPLAY_NAMES",
     "GEOH5WRAPPERS",
-    "MODULE_DISPLAY_NAME",
     "VTKWRAPPERS",
     "entities_to_vtk",
     "geoh5wrap",
@@ -32,11 +31,19 @@ __all__ = (
 )
 
 
-MODULE_DISPLAY_NAME: Final[str] = "Dispatch"
-FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
+_MODULE_DISPLAY_NAME: Final[str] = "Dispatch"
+_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     "geoh5wrap": "Geoh5 Wrap",
     "vtkwrap": "VTK Wrap",
 }
+
+__getattr__ = deprecated_attributes(
+    __name__,
+    {
+        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
+        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
+    },
+)
 
 
 def geoh5wrap(

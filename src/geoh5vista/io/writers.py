@@ -8,12 +8,21 @@ from typing import Final
 import pyvista
 from geoh5py.workspace.workspace import Workspace
 
+from .._deprecation import deprecated_attributes
 from ..converters.dispatch import vtkwrap
 
-__all__ = ("FUNCTION_DISPLAY_NAMES", "MODULE_DISPLAY_NAME", "vtk_to_entities", "write_geoh5")
+__all__ = ("vtk_to_entities", "write_geoh5")
 
-MODULE_DISPLAY_NAME: Final[str] = "Writers"
-FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {"write_geoh5": "Write Geoh5"}
+_MODULE_DISPLAY_NAME: Final[str] = "Writers"
+_FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {"write_geoh5": "Write Geoh5"}
+
+__getattr__ = deprecated_attributes(
+    __name__,
+    {
+        "MODULE_DISPLAY_NAME": _MODULE_DISPLAY_NAME,
+        "FUNCTION_DISPLAY_NAMES": _FUNCTION_DISPLAY_NAMES,
+    },
+)
 
 
 def vtk_to_entities(

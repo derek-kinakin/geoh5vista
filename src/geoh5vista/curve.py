@@ -24,5 +24,5 @@ __all__ = (
 )
 
 # Deprecated display metadata stays importable until removal but is not re-exported.
-MODULE_DISPLAY_NAME = _curve.MODULE_DISPLAY_NAME
-FUNCTION_DISPLAY_NAMES = _curve.FUNCTION_DISPLAY_NAMES
+MODULE_DISPLAY_NAME = _curve._MODULE_DISPLAY_NAME
+FUNCTION_DISPLAY_NAMES = _curve._FUNCTION_DISPLAY_NAMES

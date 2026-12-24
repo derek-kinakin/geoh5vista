@@ -14,5 +14,5 @@ from .converters.slicer import slicer_to_vtk_plane
 __all__ = ("slicer_to_vtk_plane",)
 
 # Deprecated display metadata stays importable until removal but is not re-exported.
-MODULE_DISPLAY_NAME = _slicer.MODULE_DISPLAY_NAME
-FUNCTION_DISPLAY_NAMES = _slicer.FUNCTION_DISPLAY_NAMES
+MODULE_DISPLAY_NAME = _slicer._MODULE_DISPLAY_NAME
+FUNCTION_DISPLAY_NAMES = _slicer._FUNCTION_DISPLAY_NAMES
