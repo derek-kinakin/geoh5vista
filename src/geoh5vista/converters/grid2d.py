@@ -1,4 +1,4 @@
-"""This module provides functions for converting geoh5py Grid2D objects to and from PyVista data objects."""
+"""Convert geoh5py Grid2D objects to and from PyVista data objects."""
 
 from __future__ import annotations
 
@@ -55,10 +55,7 @@ def grid2d_geom_to_vtk(grd: Grid2D) -> pyvista.ImageData:
     if grd.rotation is None:
         raise ValueError("Grid2D must have a rotation defined.")
 
-    if grd.vertical:
-        dip = np.deg2rad(90)
-    else:
-        dip = np.deg2rad(grd.dip if grd.dip is not None else 0.0)
+    dip = np.deg2rad(90 if grd.vertical else (grd.dip if grd.dip is not None else 0.0))
 
     horizontal_rotation = np.deg2rad(grd.rotation)
 

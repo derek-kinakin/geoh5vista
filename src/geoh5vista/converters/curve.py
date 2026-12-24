@@ -1,4 +1,4 @@
-"""This module provides functions for converting geoh5py Curve objects to and from PyVista data objects."""
+"""Convert geoh5py Curve objects to and from PyVista data objects."""
 
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ def curve_to_vtk(crv: Curve) -> pyvista.PolyData:
 def vtk_geom_to_curve(
     vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str
 ) -> Curve:
-    """Convert a ``pyvista.PolyData`` or ``pyvista.UnstructuredGrid`` object to a ``geoh5py.objects.curve.Curve`` object.
+    """Convert ``pyvista.PolyData`` or ``pyvista.UnstructuredGrid`` to a geoh5py ``Curve``.
 
     Parameters
     ----------
@@ -122,7 +122,7 @@ def vtk_geom_to_curve(
 def vtk_to_curve(
     vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str
 ) -> Curve:
-    """Convert a ``pyvista.PolyData`` or ``pyvista.UnstructuredGrid`` object to a ``geoh5py.objects.curve.Curve`` object.
+    """Convert ``pyvista.PolyData`` or ``pyvista.UnstructuredGrid`` to a geoh5py ``Curve``.
 
     This is a wrapper for ``vtk_geom_to_curve`` and is intended to be the
     main entry point for this conversion. In the future, it will also handle

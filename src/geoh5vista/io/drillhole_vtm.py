@@ -76,7 +76,7 @@ def read_drillholes(filename: str | Path) -> pyvista.MultiBlock:
         raise ValueError("Missing nested metadata registry; save composites with save_drillholes.")
     registry = data.user_dict.pop("geoh5vista_nested_metadata")
     if not isinstance(registry, dict):
-        raise ValueError("Invalid nested drillhole metadata registry.")
+        raise ValueError("Invalid nested drillhole metadata registry.")  # noqa: TRY004 - malformed file metadata
     for path, metadata in registry.items():
         if (
             not isinstance(path, str)
@@ -90,7 +90,9 @@ def read_drillholes(filename: str | Path) -> pyvista.MultiBlock:
                 raise ValueError("Nested drillhole metadata path does not match the file.")
             block = block[int(index)]
         if not isinstance(block, pyvista.MultiBlock):
-            raise ValueError("Nested drillhole metadata must refer to a MultiBlock.")
+            raise ValueError(  # noqa: TRY004 - malformed file metadata
+                "Nested drillhole metadata must refer to a MultiBlock."
+            )
         block.user_dict.update(metadata)
     # VTK XML persists bool arrays as uint8 and does not retain PyVista's bool tracking.
     for block in data.recursive_iterator(node_type="child"):
@@ -98,7 +100,7 @@ def read_drillholes(filename: str | Path) -> pyvista.MultiBlock:
             continue
         boolean_arrays = block.user_dict.pop("geoh5vista_boolean_arrays")
         if not isinstance(boolean_arrays, dict):
-            raise ValueError("Invalid Boolean-array registry.")
+            raise ValueError("Invalid Boolean-array registry.")  # noqa: TRY004 - malformed file metadata
         for association, names in boolean_arrays.items():
             if association not in ("point_data", "cell_data", "field_data") or not isinstance(
                 names, list

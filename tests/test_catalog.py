@@ -241,15 +241,19 @@ def test_payload_reads_and_entity_construction_are_forbidden(
     def guarded(dataset, key):
         name = dataset.name
         metadata = (
-            name.endswith("/Concatenated object IDs")
-            or name.endswith("/Concatenated Data/Attributes")
-            or name.endswith("/Concatenated Data/Attributes Jsons")
+            name.endswith(
+                (
+                    "/Concatenated object IDs",
+                    "/Concatenated Data/Attributes",
+                    "/Concatenated Data/Attributes Jsons",
+                    "/Concatenated Data/Index/Visual Parameters",
+                    "/Concatenated Data/Data/Visual Parameters",
+                )
+            )
             or (
                 name.endswith("/Data")
                 and dataset.parent.attrs.get("Name") == "Visual Parameters"
             )
-            or name.endswith("/Concatenated Data/Index/Visual Parameters")
-            or name.endswith("/Concatenated Data/Data/Visual Parameters")
         )
         assert metadata, f"Payload read: {name}"
         reads.append(name)
@@ -622,4 +626,4 @@ def test_public_conversion_exports_remain_available():
         assert name in dir(geoh5vista)
     assert all(callable(func) for func in (geoh5wrap, read_geoh5, vtkwrap, write_geoh5))
     with pytest.raises(AttributeError):
-        getattr(geoh5vista, "missing")
+        _ = geoh5vista.missing

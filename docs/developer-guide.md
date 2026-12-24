@@ -15,6 +15,10 @@ Alternatively, with [Hatch](https://hatch.pypa.io/), `hatch run test` runs
 the default environment's tests, and `hatch run test:pytest tests/test_points.py`
 runs a focused test in the test environment. See the
 [test guide](../tests/README.md) for the suite layout and test-writing advice.
+Lint rules and the ruff version are pinned in `pyproject.toml`; the `Tests`
+GitHub workflow runs `ruff check src tests` and the test suite on Ubuntu and
+Windows for pushes to `main` and pull requests, and publishing to PyPI
+requires it to pass.
 `assets/` is gitignored, so example geoh5 files there are not provided by a
 fresh checkout. Small synthetic fixtures are often preferable for focused
 converter tests.

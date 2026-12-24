@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Final, TypeVar
+from typing import Final
 
 import pyvista
 from geoh5py.groups.base import Group
@@ -25,10 +25,7 @@ FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
     "restore_entity_metadata": "Restore Entity Metadata",
 }
 
-_DataObject = TypeVar("_DataObject", bound=pyvista.DataObject)
-
-
-def add_entity_metadata(output: _DataObject, entity: ObjectBase | Group) -> _DataObject:
+def add_entity_metadata[T: pyvista.DataObject](output: T, entity: ObjectBase | Group) -> T:
     """Add geoh5 entity metadata to a VTK object as a user_dict.
 
     The metadata is stored in ``output.user_dict["geoh5"]`` as a nested

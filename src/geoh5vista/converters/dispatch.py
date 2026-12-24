@@ -112,7 +112,7 @@ def entities_to_vtk(
             e = geoh5wrap(item)
         if e is not None:
             name = e.user_dict["geoh5"]["display"]["name"]
-            if name in data.keys():
+            if name in data.keys():  # noqa: SIM118 - MultiBlock iterates blocks, not keys
                 name = f"{name} [{item.uid}]"
             data.append(e, name=name)
     return data
@@ -155,7 +155,7 @@ def vtkwrap(
     try:
         return VTKWRAPPERS[key](data, workspace_path, name=name)
     except KeyError:
-        raise RuntimeError(f"Data of type ({key}) is not currently supported.")
+        raise RuntimeError(f"Data of type ({key}) is not currently supported.") from None
 
 
 VTKWRAPPERS = {

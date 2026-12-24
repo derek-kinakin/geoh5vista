@@ -23,7 +23,9 @@ FUNCTION_DISPLAY_NAMES: Final[dict[str, str]] = {
 }
 
 
-def _extract_slicer_position_orientation_from_element(element: ET.Element) -> tuple[list[float] | None, list[float] | None]:
+def _extract_slicer_position_orientation_from_element(
+    element: ET.Element,
+) -> tuple[list[float] | None, list[float] | None]:
     """
     Extract position and orientation data directly from an XML Element object.
 
@@ -84,7 +86,9 @@ def slicer_to_vtk_plane(slicer: Slicer) -> pyvista.DataSet:
     slicer_params = slicer.get_data("Visual Parameters")[0].xml # type: ignore
 
     # Try the XML-based extraction
-    position_values, orientation_values = _extract_slicer_position_orientation_from_element(slicer_params)
+    position_values, orientation_values = _extract_slicer_position_orientation_from_element(
+        slicer_params
+    )
 
     # Ensure we have valid values before proceeding
     if position_values is None or orientation_values is None:

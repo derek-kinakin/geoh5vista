@@ -181,7 +181,7 @@ def test_export_rejects_wrong_type_and_point_data(tmp_path):
 def test_import_rejects_invalid_spacing(tmp_path, axis, size):
     with Workspace.create(tmp_path / "spacing.geoh5") as ws:
         grid = Grid2D.create(ws, **{f"{axis}_cell_size": size})
-        with pytest.raises(ValueError, match="finite.*nonzero"):
+        with pytest.raises(ValueError, match=r"finite.*nonzero"):
             grid2d_geom_to_vtk(grid)
 
 

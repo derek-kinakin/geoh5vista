@@ -1,4 +1,4 @@
-"""Compatibility imports; block-model conversion lives in :mod:`geoh5vista.converters.blockmodel`."""
+"""Compatibility imports; see :mod:`geoh5vista.converters.blockmodel`."""
 
 import warnings
 

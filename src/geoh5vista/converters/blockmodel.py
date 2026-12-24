@@ -1,4 +1,4 @@
-"""This module provides functions for converting geoh5py BlockModel objects to and from PyVista data objects."""
+"""Convert geoh5py BlockModel objects to and from PyVista data objects."""
 
 from __future__ import annotations
 
@@ -430,7 +430,8 @@ def vtk_to_blockmodel(
     Parameters
     ----------
     vtk : pyvista.ImageData | pyvista.StructuredGrid
-        The VTK object to convert. It must have the required dimensions for a block model (nU x nV x nZ).
+        The VTK object to convert. It must have the required dimensions for a
+        block model (nU x nV x nZ).
     workspace : geoh5py.workspace.Workspace
         The geoh5py workspace to add the new block model to.
     name : str

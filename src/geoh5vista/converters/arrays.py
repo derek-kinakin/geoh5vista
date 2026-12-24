@@ -316,7 +316,9 @@ def _array_data_type(values: np.ndarray) -> str:
     return "FLOAT"
 
 
-def _add_array_to_geoh5(output: ObjectBase, name: str, values: np.ndarray, association: str) -> None:
+def _add_array_to_geoh5(
+    output: ObjectBase, name: str, values: np.ndarray, association: str
+) -> None:
     """Add one VTK array to a geoh5 entity, handling colour and multi-component arrays."""
     values = np.asarray(values)
     if _is_colour_array(values, output):
@@ -369,7 +371,7 @@ def add_data_to_geoh5(output: ObjectBase, data: pyvista.DataSet) -> ObjectBase:
 
     """
     for association, arrays in (("VERTEX", data.point_data), ("CELL", data.cell_data)):
-        for name in arrays.keys():
+        for name in arrays:
             _add_array_to_geoh5(output, name, arrays[name], association)
 
     return output
@@ -390,7 +392,7 @@ def add_grid_data_to_geoh5(output: ObjectBase, data: pyvista.DataSet) -> ObjectB
 
     """
     n_u, n_v, n_z = output.shape
-    for name in data.cell_data.keys():
+    for name in data.cell_data:
         values = np.asarray(data.cell_data[name])
         if _is_colour_array(values, output):
             # Reorder rows from VTK's F-order to geoh5py grid cell ordering (C-order)

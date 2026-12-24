@@ -1,4 +1,4 @@
-"""This module provides functions for converting geoh5py Surface objects to and from PyVista data objects."""
+"""Convert geoh5py Surface objects to and from PyVista data objects."""
 
 from __future__ import annotations
 
@@ -100,7 +100,9 @@ def surface_to_vtk(trisurf: Surface) -> pyvista.DataSet:
     return output
 
 
-def vtk_geom_to_surface(vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str) -> Surface:
+def vtk_geom_to_surface(
+    vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str
+) -> Surface:
     """Convert a ``pyvista.PolyData`` object to a ``geoh5py.objects.surface.Surface`` object.
 
     Parameters
@@ -132,7 +134,9 @@ def vtk_geom_to_surface(vtk: pyvista.PolyData | pyvista.UnstructuredGrid, worksp
     return surface
 
 
-def vtk_to_surface(vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str) -> ObjectBase:
+def vtk_to_surface(
+    vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str
+) -> ObjectBase:
     """Convert a ``pyvista.PolyData`` object to a ``geoh5py.objects.surface.Surface`` object.
 
     This is a wrapper for ``vtk_geom_to_surface`` and is intended to be the

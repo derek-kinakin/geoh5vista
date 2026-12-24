@@ -1,14 +1,10 @@
 **/.DS_Store
 **/*.pyc
 **/__pycache__/
-# pixi environments
-pixi.toml
-.pixi/
 .vscode/
 .envrc
 .coverage
 coverage.xml
-pixi.lock
 assets/
 build/
 dist/
@@ -19,6 +15,3 @@ docs/*
 examples/
 archive/
 src/geoh5vista.egg-info/
-# pixi environments
-.pixi/*
-!.pixi/config.toml

@@ -184,7 +184,8 @@ def test_unsupported_explicit_object_and_unsupported_group_descendant(tmp_path, 
     guard_reads(monkeypatch, [octree_uid])
     with pytest.raises(ValueError, match="No converter"):
         read_geoh5_entities(path, octree_uid)
-    assert read_geoh5_entities(path, folder_uid)[0].user_dict["geoh5"]["source"]["uid"] == str(point_uid)
+    source = read_geoh5_entities(path, folder_uid)[0].user_dict["geoh5"]["source"]
+    assert source["uid"] == str(point_uid)
 
 
 @pytest.mark.parametrize("select_group", [False, True])
@@ -320,9 +321,9 @@ def test_concatenated_selection_reads_only_selected_slices(
             assert isinstance(selection, slice), (dataset.name, selection)
             start, stop, step = selection.indices(len(dataset))
             assert step == 1
-            assert any(start >= left and stop <= left + size for left, size in ranges[dataset.name]), (
-                dataset.name, selection,
-            )
+            assert any(
+                start >= left and stop <= left + size for left, size in ranges[dataset.name]
+            ), (dataset.name, selection)
             reads.append(dataset.name)
         assert str(point_uid) not in dataset.name
         assert str(unrelated_group_uid) not in dataset.name or dataset.name.endswith(

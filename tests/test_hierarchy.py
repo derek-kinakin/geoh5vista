@@ -121,7 +121,9 @@ def test_native_hierarchy_snapshot_is_detached(root_fixture, monkeypatch, rootle
     assert hashlib.sha256(path.read_bytes()).digest() == before
     path.unlink()
 
-    expected = [first_uid, second_uid, orphan_uid] if rootless else [root_uid, first_uid, second_uid]
+    expected = (
+        [first_uid, second_uid, orphan_uid] if rootless else [root_uid, first_uid, second_uid]
+    )
     assert [node.uid for node in snapshot.nodes] == list(map(str, expected))
     assert snapshot.root_uid == (None if rootless else str(root_uid))
     assert snapshot.node(first_uid).name == "catalog_only"
@@ -306,7 +308,9 @@ def test_conflicting_hierarchies_fail_before_payload(root_fixture, monkeypatch, 
             project["Objects"][key(first_uid)].attrs["ID"] = key(uuid4())
         elif damage == "child-definition":
             del indexed["Objects"][key(first_uid)]
-            project.copy(project["Objects"][key(first_uid)], indexed["Objects"], name=key(first_uid))
+            project.copy(
+                project["Objects"][key(first_uid)], indexed["Objects"], name=key(first_uid)
+            )
         elif damage == "parents":
             # A second parent that is not merely the other root representation.
             folder_uid = uuid4()
@@ -693,7 +697,8 @@ def test_missing_registered_drillhole_type(tmp_path, monkeypatch, layout, versio
     loading = False
 
     def guarded(dataset, selection):
-        if not dataset.name.endswith(("/Concatenated object IDs", "/Attributes", "/Attributes Jsons")):
+        metadata = ("/Concatenated object IDs", "/Attributes", "/Attributes Jsons")
+        if not dataset.name.endswith(metadata):
             assert loading, dataset.name
             if "/Index/" not in dataset.name:
                 left, stop, step = selection.indices(len(dataset))
@@ -843,5 +848,5 @@ def test_workspace_hierarchy_wraps_malformed_group_visibility(tmp_path):
         folder_uid = ContainerGroup.create(ws, name="Folder").uid
     with h5py.File(path, "r+") as file:
         file["GEOSCIENCE/Groups"][key(folder_uid)].attrs["Visible"] = "yes"
-    with pytest.raises(ValueError, match="Cannot read hierarchy.*Visible"):
+    with pytest.raises(ValueError, match=r"Cannot read hierarchy.*Visible"):
         read_workspace_hierarchy(path)

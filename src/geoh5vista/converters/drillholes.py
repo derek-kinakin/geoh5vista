@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Final, Literal, overload
 
 import numpy as np
@@ -180,7 +181,7 @@ def _sample_depths(
     breaks = np.unique(np.r_[start, end, intervals["depths"], extra])
     breaks = breaks[(breaks >= start) & (breaks <= end)]
     samples = []
-    for left, right in zip(breaks[:-1], breaks[1:]):
+    for left, right in pairwise(breaks):
         index = np.searchsorted(intervals["depths"], left, side="right") - 1
         radius = abs(intervals["rad"][index])
         if not np.isfinite(radius) or radius <= 0:
@@ -641,11 +642,11 @@ def drillholes_to_vtk(
     merged = pyvista.PolyData()
     # VTK append drops arrays absent from any input: reject heterogeneous schemas.
     signatures = [
-        set(
+        {
             (association, name, values.dtype.kind)
             for association, arrays in (("point", mesh.point_data), ("cell", mesh.cell_data))
             for name, values in arrays.items()
-        )
+        }
         for mesh in result
     ]
     if signatures and any(signature != signatures[0] for signature in signatures):

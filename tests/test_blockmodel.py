@@ -328,7 +328,7 @@ def test_structured_grid_export_rejects_non_block_geometry(
 def test_unsupported_export_type_rejected(tmp_path: Path, converter):
     grid = pyvista.RectilinearGrid(U_DELIMITERS, V_DELIMITERS, Z_DELIMITERS)
     with Workspace.create(tmp_path / "unsupported.geoh5") as ws:
-        with pytest.raises(TypeError, match="ImageData or pyvista.StructuredGrid"):
+        with pytest.raises(TypeError, match=r"ImageData or pyvista\.StructuredGrid"):
             converter(grid, ws, "unsupported")
         assert ws.get_entity("unsupported") == [None]
 
@@ -588,18 +588,22 @@ def test_export_rejects_unsupported_directions(tmp_path: Path, direction: np.nda
 @pytest.mark.parametrize("dimensions", [(1, 4, 5), (3, 1, 5), (3, 4, 1)])
 def test_export_requires_3d_cells(tmp_path: Path, dimensions: tuple):
     mesh = pyvista.ImageData(dimensions=dimensions)
-    with Workspace.create(tmp_path / "invalid_dimensions.geoh5") as ws:
-        with pytest.raises(ValueError, match="at least one cell in each axis"):
-            vtk_geom_to_blockmodel(mesh, ws, "invalid")
+    with (
+        Workspace.create(tmp_path / "invalid_dimensions.geoh5") as ws,
+        pytest.raises(ValueError, match="at least one cell in each axis"),
+    ):
+        vtk_geom_to_blockmodel(mesh, ws, "invalid")
 
 
 @pytest.mark.parametrize("spacing", [(0., 1., 1.), (1., np.inf, 1.)])
 def test_export_rejects_invalid_spacing(tmp_path: Path, spacing: tuple):
     mesh = pyvista.ImageData(dimensions=(3, 4, 5))
     mesh.SetSpacing(*spacing)
-    with Workspace.create(tmp_path / "invalid_spacing.geoh5") as ws:
-        with pytest.raises(ValueError, match="finite geometry and nonzero spacing"):
-            vtk_geom_to_blockmodel(mesh, ws, "invalid")
+    with (
+        Workspace.create(tmp_path / "invalid_spacing.geoh5") as ws,
+        pytest.raises(ValueError, match="finite geometry and nonzero spacing"),
+    ):
+        vtk_geom_to_blockmodel(mesh, ws, "invalid")
 
 
 def test_export_negative_spacing(tmp_path: Path):

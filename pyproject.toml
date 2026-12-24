@@ -32,7 +32,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=7", "pytest-cov>=4"]
-dev = ["ruff>=0.6", "pytest>=7", "pytest-cov>=4", "twine>=5"]
+dev = ["ruff>=0.17.3,<0.18", "pytest>=7", "pytest-cov>=4", "twine>=5"]
 
 [project.urls]
 Documentation = "https://github.com/derek-kinakin/geoh5vista#readme"
@@ -81,16 +81,12 @@ pythonpath = ["src"]
 filterwarnings = ["error::DeprecationWarning:geoh5vista"]
 
 [tool.coverage.run]
-source_pkgs = ["geoh5vista", "tests"]
+source_pkgs = ["geoh5vista"]
 branch = true
 parallel = true
-omit = [
-  "src/geoh5vista/__about__.py",
-]
 
 [tool.coverage.paths]
 geoh5vista = ["src/geoh5vista", "*/geoh5vista/src/geoh5vista"]
-tests = ["tests", "*/geoh5vista/tests"]
 
 [tool.coverage.report]
 exclude_lines = [
@@ -99,22 +95,19 @@ exclude_lines = [
   "if TYPE_CHECKING:",
 ]
 
-[tool.isort]
-profile = "ruff"
-line_length = 100
-force_sort_within_sections = true
-combine_as_imports = true
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
 
-[tool.pixi.workspace]
-channels = ["conda-forge"]
-platforms = ["linux-64"]
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "PIE", "RUF", "TRY004"]
+# Adding zip(strict=True) would change runtime behavior; review case by case instead.
+ignore = ["B905"]
 
-[tool.pixi.pypi-dependencies]
-geoh5vista = { path = ".", editable = true }
+[tool.ruff.lint.per-file-ignores]
+# Deprecated compatibility modules warn before importing their replacements.
+"src/geoh5vista/{blockmodel,catalog,curve,data,drillholes,grid2d,hierarchy,label,points,selective,slicer,surface,wrapper}.py" = ["E402"]
 
-[tool.pixi.environments]
-default = { solve-group = "default" }
-dev = { features = ["dev"], solve-group = "default" }
-test = { features = ["test"], solve-group = "default" }
-
-[tool.pixi.tasks]
+[tool.ruff.lint.isort]
+known-first-party = ["geoh5vista"]

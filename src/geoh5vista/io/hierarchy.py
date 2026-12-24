@@ -393,9 +393,9 @@ def _rootless_hierarchy(
             if indexed is not None:
                 if (
                     child.is_object != indexed.is_object
-                    or child.group is None and indexed.group is not None
-                    or child.group is not None and indexed.group is None
-                    or child.group is not None and child.group.id != indexed.group.id
+                    or (child.group is None and indexed.group is not None)
+                    or (child.group is not None and indexed.group is None)
+                    or (child.group is not None and child.group.id != indexed.group.id)
                 ):
                     raise ValueError(f"Entity {child.uid}: conflicting native definitions.")
                 child = indexed
@@ -503,7 +503,8 @@ def read_hierarchy(project: h5py.Group) -> tuple[float, list[HierarchyNode]]:
             for child in ordered:
                 if child.uid in seen:
                     raise ValueError(
-                        f"Entity {child.uid}: repeated UID, conflicting parents or cyclic hierarchy."
+                        f"Entity {child.uid}: repeated UID, conflicting parents "
+                        "or cyclic hierarchy."
                     )
                 seen.add(child.uid)
                 child.parent_uid = parent.uid

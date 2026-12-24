@@ -47,13 +47,11 @@ def check_orientation(
         ``True`` if the axes form a rectilinear frame, ``False`` otherwise.
 
     """
-    if (
+    return bool(
         np.allclose(axis_u, (1, 0, 0))
         and np.allclose(axis_v, (0, 1, 0))
         and np.allclose(axis_w, (0, 0, 1))
-    ):
-        return True
-    return False
+    )
 
 
 def check_orthogonal(
@@ -76,13 +74,11 @@ def check_orthogonal(
         ``True`` if the axes are orthogonal, ``False`` otherwise.
 
     """
-    if not (
+    return bool(
         abs(axis_u.dot(axis_v)) < 1e-6
         and abs(axis_v.dot(axis_w)) < 1e-6
         and abs(axis_w.dot(axis_u)) < 1e-6
-    ):
-        return False
-    return True
+    )
 
 
 def get_gh5_entity_colour(gh5_entity: ObjectBase) -> list[int]:

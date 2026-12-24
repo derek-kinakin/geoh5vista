@@ -354,9 +354,17 @@ def read_geoh5_entities(
                     return reconstructed[uid]
                 entry = entries[uid]
                 if entry.concatenated:
-                    parent = reconstruct(entry.parent) if entry.parent is not None else workspace.root
-                    if not isinstance(parent, Concatenator) or not isinstance(parent, DrillholeGroup):
-                        raise NotImplementedError("Only concatenated drillhole groups are supported.")
+                    parent = (
+                        reconstruct(entry.parent)
+                        if entry.parent is not None
+                        else workspace.root
+                    )
+                    if not (
+                        isinstance(parent, Concatenator) and isinstance(parent, DrillholeGroup)
+                    ):
+                        raise NotImplementedError(
+                            "Only concatenated drillhole groups are supported."
+                        )
                     reconstructed.update(_load_concatenator(
                         source, parent, {
                             child for child in children[entry.parent]

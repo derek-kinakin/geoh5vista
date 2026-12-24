@@ -23,7 +23,7 @@ def vtk_to_entities(
     if isinstance(data, pyvista.MultiBlock):
         if data.is_nested:
             data = data.flatten(user_dict_mode="nested")
-        return [data[k] for k in data.keys()]
+        return [data[k] for k in data.keys()]  # noqa: SIM118 - MultiBlock iterates blocks, not keys
     elif isinstance(data, pyvista.DataSet):
         return [data]
     elif isinstance(data, list):
@@ -67,9 +67,8 @@ def write_geoh5(
             "representation to export line geometry as curves."
         )
     workspace_exists = Path(workspace_path).exists()
-    print(
-        f"Workspace {workspace_path} {'exists. Adding data.' if workspace_exists else 'Creating new workspace.'}"
-    )
+    status = "exists. Adding data." if workspace_exists else "Creating new workspace."
+    print(f"Workspace {workspace_path} {status}")
     with Workspace(workspace_path) if workspace_exists else Workspace.create(
         workspace_path
     ) as wp:

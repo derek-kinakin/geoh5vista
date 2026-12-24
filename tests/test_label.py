@@ -91,7 +91,7 @@ def test_geoh5wrap_dispatches_label(geoh5_label: Label):
 
 def test_read_geoh5_includes_labels(label_path: Path):
     result = read_geoh5(label_path, mode="r")
-    assert "Label1" in result.keys()
+    assert "Label1" in result.keys()  # noqa: SIM118 - MultiBlock iterates blocks, not keys
     np.testing.assert_allclose(result["Label1"].points, [LABEL_POSITION, TARGET_POSITION])
 
 

@@ -24,11 +24,11 @@ from geoh5vista.io.writers import write_geoh5
 
 
 def make_hole(ws, group, name="DH-01", **kwargs):
-    attributes = dict(
-        collar=[10.0, 20.0, 100.0],
-        end_of_hole=100.0,
-        surveys=np.array([[0.0, 45.0, -45.0], [100.0, 90.0, -60.0]]),
-    )
+    attributes = {
+        "collar": [10.0, 20.0, 100.0],
+        "end_of_hole": 100.0,
+        "surveys": np.array([[0.0, 45.0, -45.0], [100.0, 90.0, -60.0]]),
+    }
     attributes.update(kwargs)
     return Drillhole.create(ws, parent=group, name=name, **attributes)
 
@@ -337,9 +337,11 @@ def test_non_ascii_text_is_rejected_without_mangling(tmp_path):
                 }
             }
         )
-    with Workspace(path) as ws:
-        with pytest.raises(ValueError, match="Non-ASCII text.*not supported"):
-            drillhole_to_vtk(ws.get_entity("DH-01")[0])
+    with (
+        Workspace(path) as ws,
+        pytest.raises(ValueError, match=r"Non-ASCII text.*not supported"),
+    ):
+        drillhole_to_vtk(ws.get_entity("DH-01")[0])
 
 
 def test_missing_surveys_and_collar_only(tmp_path):
@@ -732,7 +734,9 @@ def test_read_group_with_indexed_fields_missing_data(tmp_path):
     path = tmp_path / "stale_index.geoh5"
     with Workspace.create(path) as ws:
         group = DrillholeGroup.create(ws, name="Holes")
-        hole = Drillhole.create(ws, parent=group, name="DH-01", collar=[0.0, 0.0, 0.0], end_of_hole=10.0)
+        hole = Drillhole.create(
+            ws, parent=group, name="DH-01", collar=[0.0, 0.0, 0.0], end_of_hole=10.0
+        )
         group_uid, hole_uid = group.uid, hole.uid
     dtype = np.dtype([
         ("Start index", "<u4"), ("Size", "<u4"),
@@ -749,4 +753,4 @@ def test_read_group_with_indexed_fields_missing_data(tmp_path):
     blocks = read_geoh5(path, mode="r")
     names = [blocks.get_block_name(i) for i in range(len(blocks))]
     assert names == ["Holes"]
-    assert "DH-01" in blocks["Holes"].keys()
+    assert "DH-01" in blocks["Holes"].keys()  # noqa: SIM118 - MultiBlock iterates blocks, not keys

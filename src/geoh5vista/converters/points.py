@@ -1,4 +1,4 @@
-"""This module provides functions for converting geoh5py Point objects to and from PyVista data objects."""
+"""Convert geoh5py Points objects to and from PyVista data objects."""
 
 from __future__ import annotations
 
