@@ -14,7 +14,7 @@ from geoh5py.groups.drillhole import DrillholeGroup
 from geoh5py.objects.drillhole import Drillhole
 from geoh5py.shared.concatenation.drillhole import ConcatenatedDrillhole
 
-from ..io._visibility import entity_visibility
+from ..io._visibility import entity_visibility, visibility_cache
 from .metadata import add_entity_metadata
 
 __all__ = (
@@ -597,6 +597,7 @@ def _merged_hole(
     return mesh
 
 
+@visibility_cache()
 def drillholes_to_vtk(
     group: DrillholeGroup,
     *,
@@ -619,14 +620,19 @@ def drillholes_to_vtk(
         raise ValueError("curve_tolerance must be finite and positive.")
     result = pyvista.MultiBlock()
     add_entity_metadata(result, group)
+    names = set()
     for hole in group.children:
         if not isinstance(hole, Drillhole):
             continue
         if load_only_visible and not entity_visibility(hole):
             continue
         composite = drillhole_to_vtk(hole, curve_tolerance=curve_tolerance)
-        result[_key(result.keys(), hole.name, str(hole.uid))] = (
-            composite if representation == "composite" else _merged_hole(hole, composite)
+        name = _key(names, hole.name, str(hole.uid))
+        names.add(name)
+        # append, unlike item assignment, does not search the existing block names.
+        result.append(
+            composite if representation == "composite" else _merged_hole(hole, composite),
+            name=name,
         )
     if representation == "composite":
         return result

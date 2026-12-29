@@ -12,7 +12,7 @@ from geoh5py.objects.drillhole import Drillhole
 from geoh5py.objects.object_base import ObjectBase
 from geoh5py.workspace.workspace import Workspace
 
-from ..io._visibility import entity_visibility
+from ..io._visibility import entity_visibility, visibility_cache
 from .blockmodel import vtk_to_blockmodel
 from .curve import vtk_to_curve
 from .drillholes import drillhole_to_vtk, drillholes_to_vtk
@@ -65,6 +65,7 @@ def geoh5wrap(
         return converter(data)
 
 
+@visibility_cache()
 def entities_to_vtk(
     entity_list: list[ObjectBase | DrillholeGroup], *,
     drillhole_representation: Literal["composite", "merged"] = "composite",
@@ -87,6 +88,8 @@ def entities_to_vtk(
 
     """
     data = pyvista.MultiBlock()
+    # MultiBlock.keys() rebuilds the whole name list on every call.
+    names = set()
     for item in entity_list:
         if load_only_visible and not entity_visibility(item):
             continue
@@ -103,8 +106,9 @@ def entities_to_vtk(
             e = geoh5wrap(item)
         if e is not None:
             name = e.user_dict["geoh5"]["display"]["name"]
-            if name in data.keys():  # noqa: SIM118 - MultiBlock iterates blocks, not keys
+            if name in names:
                 name = f"{name} [{item.uid}]"
+            names.add(name)
             data.append(e, name=name)
     return data
 

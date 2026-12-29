@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -11,10 +13,46 @@ import numpy as np
 
 from ._hdf5 import project_group
 
-__all__ = ("entity_visibility", "stored_visibility")
+__all__ = ("entity_visibility", "stored_visibility", "visibility_cache")
 
 if TYPE_CHECKING:
     from geoh5py.shared.entity import Entity
+
+# id(records) -> (records, record count, records by UID)
+_record_indexes: ContextVar[dict[int, tuple[list, int, dict]] | None] = ContextVar(
+    "record_indexes", default=None
+)
+
+
+@contextmanager
+def visibility_cache() -> Iterator[None]:
+    """Index concatenated attribute records once per read-only conversion pass.
+
+    Without this, every lookup parses every record, which is quadratic in the
+    number of drillholes. Nested uses share the outermost cache.
+    """
+    if _record_indexes.get() is not None:
+        yield
+        return
+    token = _record_indexes.set({})
+    try:
+        yield
+    finally:
+        _record_indexes.reset(token)
+
+
+def _concatenated_records(records: list, uid: UUID) -> list:
+    """Return the attribute records stored for ``uid``."""
+    cache = _record_indexes.get()
+    cached = None if cache is None else cache.get(id(records))
+    if cached is None or cached[1] != len(records):
+        index: dict[UUID, list] = {}
+        for record in records:
+            index.setdefault(UUID(str(record["ID"]).strip("{}")), []).append(record)
+        cached = (records, len(records), index)
+        if cache is not None:
+            cache[id(records)] = cached
+    return cached[2].get(uid, [])
 
 
 def stored_visibility(
@@ -61,11 +99,7 @@ def entity_visibility(entity: Entity) -> bool:
         metadata = entity.parent.concatenated_attributes
         records = metadata["Attributes"] if metadata is not None else []
         try:
-            matches = [
-                record
-                for record in records
-                if UUID(str(record["ID"]).strip("{}")) == entity.uid
-            ]
+            matches = _concatenated_records(records, entity.uid)
         except (KeyError, ValueError, TypeError) as error:
             raise ValueError(
                 f"{context}: malformed concatenated attribute record."
