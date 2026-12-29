@@ -77,6 +77,22 @@ def test_export_boolean_and_referenced_arrays(tmp_path: Path, labels):
         np.testing.assert_array_equal(referenced.value_map.map_values(referenced.values), labels)
 
 
+def test_export_referenced_codes_with_unknown_among_sorted_values(tmp_path: Path):
+    labels = np.array(["Z", "Unknown", "A", "apple", "A", "Unknown"])
+    vertices = np.zeros((len(labels), 3))
+    mesh = pyvista.PointSet(vertices)
+    mesh.point_data["labels"] = labels
+    path = tmp_path / "labels.geoh5"
+    with Workspace.create(path) as ws:
+        target = Points.create(workspace=ws, name="target", vertices=vertices)
+        add_data_to_geoh5(target, mesh)
+
+    with Workspace(path) as ws:
+        referenced = ws.get_entity("target")[0].get_data("labels")[0]
+        np.testing.assert_array_equal(referenced.values, [2, 0, 1, 3, 1, 0])
+        np.testing.assert_array_equal(referenced.value_map.map_values(referenced.values), labels)
+
+
 @pytest.mark.parametrize("visible", [True, False])
 def test_add_entity_metadata_visibility_from_file(tmp_path: Path, visible: bool):
     """Visibility read back from file (np.int8) is recorded as a Python bool."""

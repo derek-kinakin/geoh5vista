@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- Faster conversion of text arrays to referenced data when writing geoh5 files.
+
 ## 0.17.2 - 2026-12-29
 
 - Surface reads use less temporary memory: the geometry check now works in
