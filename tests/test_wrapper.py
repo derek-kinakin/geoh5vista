@@ -163,6 +163,34 @@ def test_write_geoh5_preserves_ten_centimetre_gap(tmp_path: Path, container):
         )
 
 
+@pytest.mark.parametrize("nested", [False, True])
+def test_write_geoh5_keeps_blocks_with_duplicate_names(tmp_path: Path, nested):
+    data = pyvista.MultiBlock()
+    data.append(pyvista.PolyData(VERTICES), name="same")
+    data.append(pyvista.PolyData(VERTICES + 5), name="same")
+    if nested:
+        data = pyvista.MultiBlock({"outer": data})
+    path = tmp_path / "duplicates.geoh5"
+
+    write_geoh5(data, path, entity_name="pts")
+
+    with Workspace(path, mode="r") as ws:
+        # geoh5py renames the second entity to "pts(1)".
+        written = sorted(
+            entity.vertices[0, 0] for entity in ws.objects if entity.name.startswith("pts")
+        )
+    assert written == [0.0, 5.0]
+
+
+def test_write_geoh5_numbers_identical_unnamed_objects_by_position(tmp_path: Path):
+    path = tmp_path / "unnamed.geoh5"
+
+    write_geoh5([pyvista.PolyData(VERTICES), pyvista.PolyData(VERTICES)], path)
+
+    with Workspace(path, mode="r") as ws:
+        assert {entity.name for entity in ws.objects} == {"PolyData_0", "PolyData_1"}
+
+
 def test_vtkwrap_preserves_precision_and_existing_id_arrays(tmp_path: Path):
     mesh = pyvista.PolyData(
         UTM_VERTICES.copy(), faces=[3, 1, 3, 4, 4, 0, 1, 2, 3],

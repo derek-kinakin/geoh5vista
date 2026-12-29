@@ -1,5 +1,13 @@
 # Release notes
 
+## Unreleased
+
+- `write_geoh5` now writes every block of a `MultiBlock`. Previously, blocks
+  sharing a name wrote the first block repeatedly and omitted the others (nested
+  blocks raised an error).
+- Identical objects without a stored name now get distinct default names.
+- Writing many objects is faster: blocks are no longer searched by name.
+
 ## 0.16.1 - 2026-12-29
 
 - Reading workspaces with many objects or drillholes is faster: block names and

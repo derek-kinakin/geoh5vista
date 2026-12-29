@@ -16,9 +16,8 @@ def vtk_to_entities(
 ) -> list[pyvista.DataSet]:
     """Ensure that data is a list of pyvista DataSet objects."""
     if isinstance(data, pyvista.MultiBlock):
-        if data.is_nested:
-            data = data.flatten(user_dict_mode="nested")
-        return [data[k] for k in data.keys()]  # noqa: SIM118 - MultiBlock iterates blocks, not keys
+        # Iterate blocks: names may repeat, and looking them up is slow.
+        return list(data.recursive_iterator())
     elif isinstance(data, pyvista.DataSet):
         return [data]
     elif isinstance(data, list):
@@ -28,7 +27,7 @@ def vtk_to_entities(
 
 
 def _get_entity_name(
-    item: pyvista.DataSet, data_list: list[pyvista.DataSet], entity_name: str | None,
+    item: pyvista.DataSet, index: int, entity_name: str | None,
 ) -> str:
     """Determine the name for a geoh5 entity."""
     if entity_name:
@@ -38,7 +37,7 @@ def _get_entity_name(
         return display["name"]
     if "gh5_name" in item.user_dict:
         return item.user_dict["gh5_name"]
-    name = f"{item.__class__.__name__}_{data_list.index(item)}"
+    name = f"{item.__class__.__name__}_{index}"
     print(f"Object name not found. Using default name: {name}")
     return name
 
@@ -67,6 +66,6 @@ def write_geoh5(
     with Workspace(workspace_path) if workspace_exists else Workspace.create(
         workspace_path
     ) as wp:
-        for item in data_list:
-            name = _get_entity_name(item, data_list, entity_name)
+        for index, item in enumerate(data_list):
+            name = _get_entity_name(item, index, entity_name)
             vtkwrap(data=item, workspace_path=wp, name=name)
