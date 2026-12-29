@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.17.0 - 2026-12-29
 
 - Added `compression=` (gzip level 0 to 9) to `write_geoh5`, `vtkwrap` and the
   `vtk_to_*` converters.
