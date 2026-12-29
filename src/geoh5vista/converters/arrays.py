@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Final
 
 import numpy as np
 import pyvista
 from geoh5py.data.boolean_data import BooleanData
+from geoh5py.data.data import Data
 from geoh5py.data.float_data import FloatData
 from geoh5py.data.integer_data import IntegerData
 from geoh5py.data.referenced_data import ReferencedData
@@ -29,6 +33,30 @@ __all__ = (
 
 DEFAULT_COMPRESSION: Final = 2
 """Default gzip level for written geometry and data; geoh5py's own default is 5."""
+
+_UNCACHED_READS: ContextVar[bool] = ContextVar("geoh5vista_uncached_reads", default=False)
+
+
+@contextmanager
+def uncached_data_reads() -> Iterator[None]:
+    """Read grid values without caching them on their geoh5py entities.
+
+    Only for callers that own the workspace and discard its entities. geoh5py
+    entities sit in reference cycles, so cached values would otherwise stay in
+    memory beside the converted arrays until the next garbage collection.
+    """
+    token = _UNCACHED_READS.set(True)
+    try:
+        yield
+    finally:
+        _UNCACHED_READS.reset(token)
+
+
+def _data_values(data: Data) -> np.ndarray | None:
+    # An existing cache may hold unsaved in-place edits, so it wins over the file.
+    if not _UNCACHED_READS.get() or getattr(data, "_values", None) is not None:
+        return data.values
+    return data.validate_values(data.workspace.fetch_values(data))
 
 
 def add_data_to_vtk(output: pyvista.DataSet, entity: ObjectBase) -> pyvista.DataSet:
@@ -157,11 +185,8 @@ def add_data_to_vtk_grid(
         if not data_obj_list:
             continue
         data = data_obj_list[0]
-        if data.values is None:
-            continue
-        values = data.values
-
-        if entity.shape is None:
+        values = _data_values(data)
+        if values is None or entity.shape is None:
             continue
         n_u, n_v, n_z = entity.shape
 
@@ -172,6 +197,8 @@ def add_data_to_vtk_grid(
             )
 
         values_vtk = values_3d.flatten(order="F")
+        # Free the source array before the next channel is read.
+        del values, values_3d
 
         if isinstance(data, BooleanData):
             output.cell_data[f] = np.asarray(values_vtk, dtype=bool)

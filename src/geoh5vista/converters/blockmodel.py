@@ -203,13 +203,20 @@ def blockmodel_grid_geom_to_structured_vtk(
         values[::-1] if descending else values
         for values, descending in zip(delimiters, _descending_axes(blkmdl))
     ]
-    axes = np.meshgrid(*delimiters, indexing="ij")
-    local = np.column_stack([axis.ravel(order="F") for axis in axes])
     rotation = np.eye(3) if rotation_matrix is None else rotation_matrix
+    rotation = np.asarray(rotation, dtype=np.float64)
     model_origin = np.asarray(blkmdl.origin.tolist(), dtype=np.float64)
+    u, v, z = delimiters
+
+    # Filled in place (U varies fastest) to avoid point-sized temporary arrays.
+    points = np.empty((z.size, v.size, u.size, 3))
+    for axis, (r_u, r_v, r_z) in enumerate(rotation):
+        points[..., axis] = r_u * u + r_v * v[:, None]
+        points[..., axis] += (r_z * z)[:, None, None]
+        points[..., axis] += model_origin[axis]
 
     output = pyvista.StructuredGrid()
-    output.points = local @ np.asarray(rotation, dtype=np.float64).T + model_origin
+    output.points = points.reshape(-1, 3)
     output.dimensions = np.array(blkmdl.shape) + 1
     return output
 

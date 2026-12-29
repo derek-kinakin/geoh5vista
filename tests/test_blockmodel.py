@@ -1,13 +1,17 @@
 """Tests for the blockmodel module."""
 
+import gc
+import weakref
 from pathlib import Path
 
 import numpy as np
 import pytest
 import pyvista
+from geoh5py.data.numeric_data import NumericData
 from geoh5py.objects.block_model import BlockModel
 from geoh5py.workspace import Workspace
 
+from geoh5vista import read_geoh5
 from geoh5vista.converters.blockmodel import (
     blockmodel_grid_geom_to_image_vtk,
     blockmodel_grid_geom_to_structured_vtk,
@@ -533,6 +537,57 @@ def test_blockmodel_to_vtk_no_data_does_not_raise(tmp_path: Path):
         bm = ws.get_entity("bare")[0]
         result = blockmodel_to_vtk(bm)
     assert result.n_cells == N_CELLS
+
+
+def test_read_geoh5_releases_source_values(tmp_path: Path, monkeypatch):
+    """read_geoh5 must not keep source arrays alive beside the converted ones."""
+    path = tmp_path / "typed.geoh5"
+    floats = FLOAT_VALUES.copy()
+    floats[5] = np.nan
+    codes = np.arange(N_CELLS) % 3
+    with Workspace.create(path) as ws:
+        bm = BlockModel.create(
+            ws,
+            name="typed",
+            u_cell_delimiters=U_DELIMITERS,
+            v_cell_delimiters=V_DELIMITERS,
+            z_cell_delimiters=-Z_DELIMITERS**2,
+        )
+        bm.add_data({
+            "float": {"association": "CELL", "values": floats},
+            "int": {"type": "integer", "association": "CELL", "values": codes},
+            "bool": {"type": "boolean", "association": "CELL", "values": codes == 0},
+            "rock": {
+                "type": "referenced", "association": "CELL", "values": codes,
+                "value_map": {0: "Unknown", 1: "a", 2: "b"},
+            },
+        })
+    with Workspace(path, mode="r") as ws:
+        expected = blockmodel_to_vtk(ws.get_entity("typed")[0])
+
+    sources = []
+    original = NumericData.validate_values
+
+    def track(self, values):
+        result = original(self, values)
+        sources.append(weakref.ref(result))
+        return result
+
+    monkeypatch.setattr(NumericData, "validate_values", track)
+    # The entities sit in reference cycles, so keep the collector out of the way.
+    gc.disable()
+    try:
+        result = read_geoh5(path)[0]
+        assert len(sources) == 4
+        assert all(source() is None for source in sources)
+    finally:
+        gc.enable()
+
+    np.testing.assert_array_equal(result.points, expected.points)
+    assert set(result.cell_data.keys()) == {"float", "int", "bool", "rock", "rock_names"}
+    for name in result.cell_data:
+        assert result.cell_data[name].dtype == expected.cell_data[name].dtype
+        np.testing.assert_array_equal(result.cell_data[name], expected.cell_data[name])
 
 
 # ---------------------------------------------------------------------------

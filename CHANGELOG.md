@@ -1,5 +1,13 @@
 # Release notes
 
+## Unreleased
+
+- Block model reads use less memory. `read_geoh5` no longer keeps a second copy
+  of each data array until the next garbage collection, and variable-spacing
+  grids are built with fewer temporary arrays. In synthetic tests (4 million
+  cells, four channels) peak memory growth fell from about 132 to 86 MiB for
+  uniform models and from 416 to 181 MiB for variable-spacing models.
+
 ## 0.17.3 - 2026-12-29
 
 - Faster conversion of text arrays to referenced data when writing geoh5 files.
