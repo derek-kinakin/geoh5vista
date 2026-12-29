@@ -120,6 +120,21 @@ def test_chord_error_and_measured_depth(tmp_path):
         assert np.max(np.diff(depths)) <= 5.0
 
 
+def test_interval_samples_include_interior_survey_stations(tmp_path):
+    surveys = np.array([[0.0, 0.0, -80.0], [7.5, 90.0, -60.0], [100.0, 180.0, -45.0]])
+    with Workspace.create(tmp_path / "stations.geoh5") as ws:
+        hole = make_hole(ws, DrillholeGroup.create(ws), surveys=surveys)
+        hole.add_data(
+            {"Au": {"from-to": np.array([[2.0, 12.0], [20.0, 22.0]]), "values": np.arange(2.0)}}
+        )
+        intervals = drillhole_to_vtk(hole)["intervals"][0]
+        first = intervals.get_cell(0).point_ids
+        assert 7.5 in intervals["depth"][first]
+        assert intervals["depth"][first[0]] == 2.0
+        assert intervals["depth"][first[-1]] == 12.0
+        np.testing.assert_allclose(intervals.points, hole.desurvey(intervals["depth"]))
+
+
 @pytest.mark.parametrize("version", [1.0, 2.1])
 def test_group_and_workspace_identity_visibility(tmp_path, version):
     path = tmp_path / "group.geoh5"

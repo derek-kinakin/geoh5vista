@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+- Faster drillhole conversion: interval tables are desurveyed in one call, and
+  only the survey stations inside each interval are examined. Conversion was
+  about 1.5 to 2.8 times faster in synthetic tests, with unchanged geometry.
+
 ## 0.17.0 - 2026-12-29
 
 - Added `compression=` (gzip level 0 to 9) to `write_geoh5`, `vtkwrap` and the
