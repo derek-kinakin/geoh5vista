@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.16.1 - 2026-12-29
 
 - Reading workspaces with many objects or drillholes is faster: block names and
   concatenated drillhole visibility records are no longer searched linearly for
