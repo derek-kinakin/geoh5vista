@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.17.2 - 2026-12-29
 
 - Surface reads use less temporary memory: the geometry check now works in
   chunks and stops at the first triangle with non-zero area.
