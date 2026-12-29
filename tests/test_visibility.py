@@ -370,6 +370,42 @@ def test_missing_and_explicit_null_are_distinct():
         stored_visibility({"Visible": None}, context="test")
 
 
+def test_group_conversion_does_not_rescan_per_hole(tmp_path, monkeypatch):
+    path = tmp_path / "many-holes.geoh5"
+    count = 20
+    with Workspace.create(path) as ws:
+        group = DrillholeGroup.create(ws)
+        for _ in range(count):
+            Drillhole.create(ws, parent=group, name="hole", collar=[0.0, 0.0, 0.0])
+
+    calls = {"uid": 0, "block_name": 0}
+
+    def parse_uid(value):
+        calls["uid"] += 1
+        return UUID(value)
+
+    get_block_name = pyvista.MultiBlock.get_block_name
+
+    def counted_block_name(self, index):
+        calls["block_name"] += 1
+        return get_block_name(self, index)
+
+    with Workspace(path, mode="r") as ws:
+        group = next(g for g in ws.groups if isinstance(g, DrillholeGroup))
+        records = len(group.concatenated_attributes["Attributes"])
+        monkeypatch.setattr("geoh5vista.io._visibility.UUID", parse_uid)
+        monkeypatch.setattr(pyvista.MultiBlock, "get_block_name", counted_block_name)
+        result = entities_to_vtk([group])
+        monkeypatch.undo()
+        assert len(set(result[0].keys())) == count
+
+    # One pass over the records, plus the group's own stored UID check.
+    assert calls["uid"] <= records + 1
+    # Only the fixed-size per-hole containers may search names.
+    assert calls["block_name"] <= 10 * count
+
+
+
 def test_project_must_be_a_group(tmp_path):
     with h5py.File(tmp_path / "dataset-root.h5", "w") as file:
         file.create_dataset("not a project", data=[1])

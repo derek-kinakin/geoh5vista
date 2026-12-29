@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+- Reading workspaces with many objects or drillholes is faster: block names and
+  concatenated drillhole visibility records are no longer searched linearly for
+  every entity. Converted output is unchanged.
+
 ## 0.16.0 - 2026-12-24
 
 - **Breaking:** removed the top-level modules deprecated in 0.15.0:
