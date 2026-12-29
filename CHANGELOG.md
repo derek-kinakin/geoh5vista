@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.17.1 - 2026-12-29
 
 - Faster drillhole conversion: interval tables are desurveyed in one call, and
   only the survey stations inside each interval are examined. Conversion was
