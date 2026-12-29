@@ -1,5 +1,10 @@
 # Release notes
 
+## Unreleased
+
+- Surface reads use less temporary memory: the geometry check now works in
+  chunks and stops at the first triangle with non-zero area.
+
 ## 0.17.1 - 2026-12-29
 
 - Faster drillhole conversion: interval tables are desurveyed in one call, and

@@ -108,6 +108,13 @@ def test_surface_geom_to_vtk_raises_on_degenerate_placeholder_geometry(tmp_path:
         with pytest.raises(ValueError):
             surface_geom_to_vtk(surf)
 
+
+def test_surface_validation_checks_later_chunks(geoh5_surface: Surface, monkeypatch):
+    monkeypatch.setattr("geoh5vista.converters.surface._VALIDATION_CHUNK", 1)
+    geoh5_surface._cells = np.array([[0, 0, 0], [0, 1, 2]], dtype=np.int32)
+
+    assert surface_geom_to_vtk(geoh5_surface).n_cells == 2
+
 # ---------------------------------------------------------------------------
 # surface_to_vtk — data and metadata transfer (read direction)
 # ---------------------------------------------------------------------------
