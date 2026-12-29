@@ -18,13 +18,18 @@ __all__ = (
     "vtk_to_surface"
 )
 
+# Triangles checked per step when looking for one with non-zero area.
+_VALIDATION_CHUNK = 65536
+
 
 def _validate_surface_geometry(vertices: np.ndarray | None, cells: np.ndarray | None) -> None:
     if vertices is None or cells is None:
         raise ValueError("Surface must have vertices and cells defined.")
 
     vertices = np.asarray(vertices, dtype=float)
-    cells = np.asarray(cells, dtype=int)
+    cells = np.asarray(cells)
+    if cells.dtype.kind not in "iu":
+        cells = cells.astype(int)
 
     if vertices.ndim != 2 or vertices.shape[1] != 3 or vertices.shape[0] < 3:
         raise ValueError("Surface vertices must have shape (n, 3) with n >= 3.")
@@ -33,13 +38,16 @@ def _validate_surface_geometry(vertices: np.ndarray | None, cells: np.ndarray | 
     if not np.isfinite(vertices).all():
         raise ValueError("Surface vertices must be finite numbers.")
 
-    if (cells < 0).any() or (cells >= vertices.shape[0]).any():
+    if cells.min() < 0 or cells.max() >= vertices.shape[0]:
         raise ValueError("Surface cells contain out-of-range vertex indices.")
 
-    tri = vertices[cells]
-    area2 = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
-    if not np.any(area2 > 0.0):
-        raise ValueError("Surface geometry is degenerate (zero-area triangles only).")
+    # One triangle with area is enough, so avoid expanding every triangle at once.
+    for start in range(0, len(cells), _VALIDATION_CHUNK):
+        tri = vertices[cells[start : start + _VALIDATION_CHUNK]]
+        area2 = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+        if np.any(area2 > 0.0):
+            return
+    raise ValueError("Surface geometry is degenerate (zero-area triangles only).")
 
 
 def surface_geom_to_vtk(trisurf: Surface) -> pyvista.PolyData:
