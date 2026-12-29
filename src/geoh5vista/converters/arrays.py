@@ -27,6 +27,10 @@ __all__ = (
 )
 
 
+DEFAULT_COMPRESSION: Final = 2
+"""Default gzip level for written geometry and data; geoh5py's own default is 5."""
+
+
 def add_data_to_vtk(output: pyvista.DataSet, entity: ObjectBase) -> pyvista.DataSet:
     """Transfer data from a geoh5py entity to a VTK object.
 
@@ -304,13 +308,14 @@ def _array_data_type(values: np.ndarray) -> str:
 
 
 def _add_array_to_geoh5(
-    output: ObjectBase, name: str, values: np.ndarray, association: str
+    output: ObjectBase, name: str, values: np.ndarray, association: str, compression: int,
 ) -> None:
     """Add one VTK array to a geoh5 entity, handling colour and multi-component arrays."""
     values = np.asarray(values)
     if _is_colour_array(values, output):
         output.add_data(
-            {name: {"type": "COLOUR", "association": association, "values": values}}
+            {name: {"type": "COLOUR", "association": association, "values": values}},
+            compression=compression,
         )
         return
 
@@ -329,7 +334,8 @@ def _add_array_to_geoh5(
                     "association": association,
                     "values": ref_data,
                     "value_map": data_dict,
-                }}
+                }},
+                compression=compression,
             )
         else:
             output.add_data(
@@ -337,11 +343,14 @@ def _add_array_to_geoh5(
                     "type": data_type,
                     "association": association,
                     "values": component,
-                }}
+                }},
+                compression=compression,
             )
 
 
-def add_data_to_geoh5(output: ObjectBase, data: pyvista.DataSet) -> ObjectBase:
+def add_data_to_geoh5(
+    output: ObjectBase, data: pyvista.DataSet, *, compression: int = DEFAULT_COMPRESSION,
+) -> ObjectBase:
     """Add data from a VTK object to a geoh5py entity.
 
     Modifies the geoh5py entity in place by adding point and cell data
@@ -359,12 +368,14 @@ def add_data_to_geoh5(output: ObjectBase, data: pyvista.DataSet) -> ObjectBase:
     """
     for association, arrays in (("VERTEX", data.point_data), ("CELL", data.cell_data)):
         for name in arrays:
-            _add_array_to_geoh5(output, name, arrays[name], association)
+            _add_array_to_geoh5(output, name, arrays[name], association, compression)
 
     return output
 
 
-def add_grid_data_to_geoh5(output: ObjectBase, data: pyvista.DataSet) -> ObjectBase:
+def add_grid_data_to_geoh5(
+    output: ObjectBase, data: pyvista.DataSet, *, compression: int = DEFAULT_COMPRESSION,
+) -> ObjectBase:
     """Add data from a VTK object to a geoh5py entity.
 
     Modifies the geoh5py entity in place by adding data arrays from the
@@ -385,12 +396,12 @@ def add_grid_data_to_geoh5(output: ObjectBase, data: pyvista.DataSet) -> ObjectB
             # Reorder rows from VTK's F-order to geoh5py grid cell ordering (C-order)
             order = np.arange(values.shape[0]).reshape((n_u, n_v, n_z), order="F")
             order = order.transpose(1, 0, 2).flatten(order="C")
-            _add_array_to_geoh5(output, name, values[order], "CELL")
+            _add_array_to_geoh5(output, name, values[order], "CELL", compression)
             continue
         for component_name, component in _split_components(name, values):
             # Order data values to match the geoh5py grid cell ordering (C-order) from VTK's F-order
             values_vtk = component.reshape((n_u, n_v, n_z), order="F")
             values_geoh5 = values_vtk.transpose(1, 0, 2).flatten(order="C")
-            _add_array_to_geoh5(output, component_name, values_geoh5, "CELL")
+            _add_array_to_geoh5(output, component_name, values_geoh5, "CELL", compression)
 
     return output

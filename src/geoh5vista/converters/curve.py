@@ -7,7 +7,7 @@ import pyvista
 from geoh5py.objects.curve import Curve
 from geoh5py.workspace.workspace import Workspace
 
-from .arrays import add_data_to_geoh5, add_data_to_vtk
+from .arrays import DEFAULT_COMPRESSION, add_data_to_geoh5, add_data_to_vtk
 from .metadata import add_entity_metadata, restore_entity_metadata
 
 __all__ = (
@@ -71,7 +71,8 @@ def curve_to_vtk(crv: Curve) -> pyvista.PolyData:
 
 
 def vtk_geom_to_curve(
-    vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str
+    vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str, *,
+    compression: int = DEFAULT_COMPRESSION,
 ) -> Curve:
     """Convert ``pyvista.PolyData`` or ``pyvista.UnstructuredGrid`` to a geoh5py ``Curve``.
 
@@ -102,12 +103,15 @@ def vtk_geom_to_curve(
     else:
         lines = vtk.lines.reshape(-1, 3)[:, 1:]
 
-    curve = Curve.create(workspace=workspace, name=name, vertices=points, cells=lines)
+    curve = Curve.create(
+        workspace=workspace, name=name, vertices=points, cells=lines, compression=compression,
+    )
     return curve
 
 
 def vtk_to_curve(
-    vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str
+    vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str, *,
+    compression: int = DEFAULT_COMPRESSION,
 ) -> Curve:
     """Convert ``pyvista.PolyData`` or ``pyvista.UnstructuredGrid`` to a geoh5py ``Curve``.
 
@@ -130,7 +134,7 @@ def vtk_to_curve(
         The newly created curve.
 
     """
-    curve = vtk_geom_to_curve(vtk=vtk, workspace=workspace, name=name)
-    curve = add_data_to_geoh5(curve, vtk)
+    curve = vtk_geom_to_curve(vtk=vtk, workspace=workspace, name=name, compression=compression)
+    curve = add_data_to_geoh5(curve, vtk, compression=compression)
     curve = restore_entity_metadata(curve, vtk, name=name)
     return curve

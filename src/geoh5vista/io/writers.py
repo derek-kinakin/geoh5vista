@@ -7,6 +7,7 @@ from pathlib import Path
 import pyvista
 from geoh5py.workspace.workspace import Workspace
 
+from ..converters.arrays import DEFAULT_COMPRESSION
 from ..converters.dispatch import vtkwrap
 
 __all__ = ("vtk_to_entities", "write_geoh5")
@@ -46,13 +47,20 @@ def write_geoh5(
     data: list[pyvista.DataSet] | pyvista.MultiBlock | pyvista.DataSet,
     workspace_path: str | Path,
     entity_name: str | None = None,
+    *,
+    compression: int = DEFAULT_COMPRESSION,
 ) -> None:
     """Write PyVista objects without reducing input coordinate precision.
 
     Float32 coordinates retain their existing values; lost precision cannot be
     recovered by writing them as float64. For mixed-cell datasets, only cells
     matching the first cell's type are exported.
+
+    ``compression`` is the gzip level for new geometry and data, from 0 (none)
+    to 9. Higher levels write more slowly and can give smaller files.
     """
+    if type(compression) is not int or not 0 <= compression <= 9:
+        raise ValueError("compression must be an integer from 0 to 9.")
     data_list = vtk_to_entities(data)
     if any(item.user_dict.get("geoh5", {}).get("drillhole", {}).get("role")
            in ("collar", "trace", "intervals", "points") for item in data_list):
@@ -68,4 +76,4 @@ def write_geoh5(
     ) as wp:
         for index, item in enumerate(data_list):
             name = _get_entity_name(item, index, entity_name)
-            vtkwrap(data=item, workspace_path=wp, name=name)
+            vtkwrap(data=item, workspace_path=wp, name=name, compression=compression)

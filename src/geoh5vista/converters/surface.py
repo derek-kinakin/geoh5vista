@@ -8,7 +8,7 @@ from geoh5py.objects.object_base import ObjectBase
 from geoh5py.objects.surface import Surface
 from geoh5py.workspace.workspace import Workspace
 
-from .arrays import add_data_to_geoh5, add_data_to_vtk
+from .arrays import DEFAULT_COMPRESSION, add_data_to_geoh5, add_data_to_vtk
 from .metadata import add_entity_metadata, restore_entity_metadata
 
 __all__ = (
@@ -88,7 +88,8 @@ def surface_to_vtk(trisurf: Surface) -> pyvista.DataSet:
 
 
 def vtk_geom_to_surface(
-    vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str
+    vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str, *,
+    compression: int = DEFAULT_COMPRESSION,
 ) -> Surface:
     """Convert a ``pyvista.PolyData`` object to a ``geoh5py.objects.surface.Surface`` object.
 
@@ -117,12 +118,15 @@ def vtk_geom_to_surface(
     # extract triangle faces without VTK padding
     cells = vtk.faces.reshape((vtk.n_cells, 4))[:, 1:]
 
-    surface = Surface.create(workspace=workspace, name=name, vertices=points, cells=cells)
+    surface = Surface.create(
+        workspace=workspace, name=name, vertices=points, cells=cells, compression=compression,
+    )
     return surface
 
 
 def vtk_to_surface(
-    vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str
+    vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str, *,
+    compression: int = DEFAULT_COMPRESSION,
 ) -> ObjectBase:
     """Convert a ``pyvista.PolyData`` object to a ``geoh5py.objects.surface.Surface`` object.
 
@@ -145,7 +149,9 @@ def vtk_to_surface(
         The newly created surface.
 
     """
-    surface = vtk_geom_to_surface(vtk=vtk, workspace=workspace, name=name)
-    surface = add_data_to_geoh5(surface, vtk)
+    surface = vtk_geom_to_surface(
+        vtk=vtk, workspace=workspace, name=name, compression=compression,
+    )
+    surface = add_data_to_geoh5(surface, vtk, compression=compression)
     surface = restore_entity_metadata(surface, vtk)
     return surface
