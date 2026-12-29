@@ -169,11 +169,17 @@ def _sample_depths(
     if start == end:
         return np.array([start])
     intervals = hole.intervals
-    breaks = np.unique(np.r_[start, end, intervals["depths"], extra])
-    breaks = breaks[(breaks >= start) & (breaks <= end)]
+    stations = intervals["depths"]
+    # Stations are sorted, so only those inside the range need to be extracted.
+    first = np.searchsorted(stations, start, side="right")
+    last = np.searchsorted(stations, end, side="left")
+    breaks = np.concatenate(([start], stations[first:last], [end]))
+    if len(extra):
+        breaks = np.unique(np.concatenate((breaks, extra)))
+        breaks = breaks[(breaks >= start) & (breaks <= end)]
     samples = []
     for left, right in pairwise(breaks):
-        index = np.searchsorted(intervals["depths"], left, side="right") - 1
+        index = np.searchsorted(stations, left, side="right") - 1
         radius = abs(intervals["rad"][index])
         if not np.isfinite(radius) or radius <= 0:
             raise ValueError(f"Invalid desurvey radius for drillhole {hole.name!r}.")
@@ -181,7 +187,8 @@ def _sample_depths(
         step = min(5.0, np.sqrt(8.0 * radius * tolerance))
         count = int(np.ceil((right - left) / step))
         samples.append(np.linspace(left, right, count + 1)[:-1])
-    return np.r_[np.concatenate(samples), end]
+    samples.append([end])
+    return np.concatenate(samples)
 
 
 def _geometry(hole: Drillhole, depths: np.ndarray) -> np.ndarray:
@@ -304,19 +311,20 @@ def _table_mesh(hole: Drillhole, table: _Table, tolerance: float, end: float):
         mesh.point_data["source_row"] = table.source_rows[rows]
         association = "point"
     else:
-        points, cells, depths = [], [], []
+        samples, cells = [], []
         offset = 0
         for start, stop in locations:
             sample = _sample_depths(hole, start, stop, tolerance)
-            points.append(_geometry(hole, sample))
-            depths.append(sample)
+            samples.append(sample)
             cells.extend([len(sample), *range(offset, offset + len(sample))])
             offset += len(sample)
+        depths = np.concatenate(samples) if samples else np.array([])
         mesh = pyvista.PolyData(
-            np.concatenate(points) if points else np.empty((0, 3)),
+            # One desurvey call for the whole table is much cheaper than one per interval.
+            _geometry(hole, depths) if samples else np.empty((0, 3)),
             lines=np.asarray(cells, dtype=np.int64),
         )
-        mesh.point_data["depth"] = np.concatenate(depths) if depths else np.array([])
+        mesh.point_data["depth"] = depths
         mesh.cell_data["from"] = locations[:, 0]
         mesh.cell_data["to"] = locations[:, 1]
         mesh.cell_data["source_row"] = table.source_rows[rows]
