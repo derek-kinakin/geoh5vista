@@ -6,7 +6,7 @@ import pyvista
 from geoh5py.objects.points import Points
 from geoh5py.workspace.workspace import Workspace
 
-from .arrays import add_data_to_geoh5, add_data_to_vtk
+from .arrays import DEFAULT_COMPRESSION, add_data_to_geoh5, add_data_to_vtk
 from .metadata import add_entity_metadata, restore_entity_metadata
 
 __all__ = (
@@ -63,7 +63,10 @@ def points_to_vtk(pts: Points) -> pyvista.PointSet:
     return output
 
 
-def vtk_geom_to_points(vtk: pyvista.PointSet, workspace: Workspace, name: str) -> Points:
+def vtk_geom_to_points(
+    vtk: pyvista.PointSet, workspace: Workspace, name: str, *,
+    compression: int = DEFAULT_COMPRESSION,
+) -> Points:
     """Convert a ``pyvista.PointSet`` object to a ``geoh5py.objects.points.Points`` object.
 
     Parameters
@@ -82,11 +85,16 @@ def vtk_geom_to_points(vtk: pyvista.PointSet, workspace: Workspace, name: str) -
 
     """
 
-    points = Points.create(workspace=workspace, name=name, vertices=vtk.points)
+    points = Points.create(
+        workspace=workspace, name=name, vertices=vtk.points, compression=compression,
+    )
     return points
 
 
-def vtk_to_points(vtk: pyvista.PointSet, workspace: Workspace, name: str) -> Points:
+def vtk_to_points(
+    vtk: pyvista.PointSet, workspace: Workspace, name: str, *,
+    compression: int = DEFAULT_COMPRESSION,
+) -> Points:
     """Convert a ``pyvista.PointSet`` object to a ``geoh5py.objects.points.Points`` object.
 
     This is a wrapper for ``vtk_geom_to_points`` and is intended to be the
@@ -108,7 +116,9 @@ def vtk_to_points(vtk: pyvista.PointSet, workspace: Workspace, name: str) -> Poi
         The newly created points.
 
     """
-    points = vtk_geom_to_points(vtk=vtk, workspace=workspace, name=name)
-    points = add_data_to_geoh5(points, vtk)
+    points = vtk_geom_to_points(
+        vtk=vtk, workspace=workspace, name=name, compression=compression,
+    )
+    points = add_data_to_geoh5(points, vtk, compression=compression)
     points = restore_entity_metadata(points, vtk)
     return points

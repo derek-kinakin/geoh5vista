@@ -84,6 +84,10 @@ mesh = pv.PointSet([[0.0, 0.0, 0.0], [1.0, 2.0, 3.0]])
 geoh5vista.write_geoh5(mesh, "points.geoh5", entity_name="Samples")
 ```
 
+New geometry and data are gzip-compressed at level 2. Pass `compression=`
+(0 to 9) to change this: 0 writes fastest without compression, and higher levels
+write more slowly and can give smaller files.
+
 Coordinate values are preserved at their input precision. Mixed-cell datasets
 export only cells matching the first cell's type. See
 [writing and coordinate precision](conversion-reference.md#writing-and-coordinate-precision)

@@ -13,6 +13,7 @@ from geoh5py.objects.object_base import ObjectBase
 from geoh5py.workspace.workspace import Workspace
 
 from ..io._visibility import entity_visibility, visibility_cache
+from .arrays import DEFAULT_COMPRESSION
 from .blockmodel import vtk_to_blockmodel
 from .curve import vtk_to_curve
 from .drillholes import drillhole_to_vtk, drillholes_to_vtk
@@ -122,7 +123,9 @@ GEOH5WRAPPERS = {
 def vtkwrap(
         data: pyvista.DataSet | None,
         workspace_path: str | Path | Workspace,
-        name: str | None = None
+        name: str | None = None,
+        *,
+        compression: int = DEFAULT_COMPRESSION,
 ) -> ObjectBase | None:
     if data is None:
         return None
@@ -148,7 +151,7 @@ def vtkwrap(
                 )
         key = f"{data.__class__.__name__}_{cell_type.name}"
     try:
-        return VTKWRAPPERS[key](data, workspace_path, name=name)
+        return VTKWRAPPERS[key](data, workspace_path, name=name, compression=compression)
     except KeyError:
         raise RuntimeError(f"Data of type ({key}) is not currently supported.") from None
 

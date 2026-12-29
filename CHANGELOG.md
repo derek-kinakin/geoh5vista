@@ -1,5 +1,13 @@
 # Release notes
 
+## Unreleased
+
+- Added `compression=` (gzip level 0 to 9) to `write_geoh5`, `vtkwrap` and the
+  `vtk_to_*` converters.
+- **Changed default:** written data now uses gzip level 2 instead of 5. Writing
+  large objects was about 1.6 to 2 times faster in synthetic tests, with files
+  up to about 10% larger. Pass `compression=5` for the previous behaviour.
+
 ## 0.16.2 - 2026-12-29
 
 - `write_geoh5` now writes every block of a `MultiBlock`. Previously, blocks

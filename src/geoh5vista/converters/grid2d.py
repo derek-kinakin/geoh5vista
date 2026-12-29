@@ -8,7 +8,7 @@ from geoh5py.objects.grid2d import Grid2D
 from geoh5py.shared.utils import xy_rotation_matrix, yz_rotation_matrix
 from geoh5py.workspace.workspace import Workspace
 
-from .arrays import add_data_to_geoh5, add_data_to_vtk
+from .arrays import DEFAULT_COMPRESSION, add_data_to_geoh5, add_data_to_vtk
 from .metadata import add_entity_metadata, restore_entity_metadata
 
 __all__ = (
@@ -95,7 +95,8 @@ def grid2d_to_vtk(grd: Grid2D) -> pyvista.DataSet:
 
 
 def vtk_geom_to_grid2d(
-    vtk: pyvista.ImageData, workspace: Workspace, name: str
+    vtk: pyvista.ImageData, workspace: Workspace, name: str, *,
+    compression: int = DEFAULT_COMPRESSION,
 ) -> Grid2D:
     """Convert a two-dimensional ImageData's cell geometry to Grid2D.
 
@@ -163,11 +164,15 @@ def vtk_geom_to_grid2d(
         v_count=vtk.dimensions[1] - 1,
         rotation=float(np.rad2deg(angle)),
         dip=float(np.rad2deg(dip)),
+        compression=compression,
     )
     return grid2d
 
 
-def vtk_to_grid2d(vtk: pyvista.ImageData, workspace: Workspace, name: str) -> Grid2D:
+def vtk_to_grid2d(
+    vtk: pyvista.ImageData, workspace: Workspace, name: str, *,
+    compression: int = DEFAULT_COMPRESSION,
+) -> Grid2D:
     """Convert a ``pyvista.ImageData`` object to a ``geoh5py.objects.grid2d.Grid2D`` object.
 
     Cell arrays retain their U-fastest ordering. Point arrays are rejected
@@ -195,7 +200,9 @@ def vtk_to_grid2d(vtk: pyvista.ImageData, workspace: Workspace, name: str) -> Gr
         raise ValueError(
             "Grid2D cannot store point data; convert point arrays to cell data before export."
         )
-    grid2d = vtk_geom_to_grid2d(vtk=vtk, workspace=workspace, name=name)
-    grid2d = add_data_to_geoh5(grid2d, vtk)
+    grid2d = vtk_geom_to_grid2d(
+        vtk=vtk, workspace=workspace, name=name, compression=compression,
+    )
+    grid2d = add_data_to_geoh5(grid2d, vtk, compression=compression)
     grid2d = restore_entity_metadata(grid2d, vtk)
     return grid2d

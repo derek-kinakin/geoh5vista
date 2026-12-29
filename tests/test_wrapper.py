@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import h5py
 import numpy as np
 import pytest
 import pyvista
@@ -189,6 +190,49 @@ def test_write_geoh5_numbers_identical_unnamed_objects_by_position(tmp_path: Pat
 
     with Workspace(path, mode="r") as ws:
         assert {entity.name for entity in ws.objects} == {"PolyData_0", "PolyData_1"}
+
+
+@pytest.mark.parametrize("compression", [None, 0, 9])
+def test_write_geoh5_applies_compression_to_every_array(tmp_path: Path, compression):
+    surface = pyvista.PolyData(UTM_VERTICES[:3].copy(), faces=[3, 0, 1, 2])
+    curve = pyvista.PolyData(UTM_VERTICES[:3].copy(), lines=[2, 0, 1, 2, 1, 2])
+    for mesh in (surface, curve):
+        mesh.point_data["sample"] = np.arange(3.0)
+        mesh.cell_data["label"] = np.array(["ore"] * mesh.n_cells)
+    grid = pyvista.ImageData(dimensions=(3, 3, 1))
+    grid.cell_data["grade"] = np.arange(4.0)
+    volume = pyvista.ImageData(dimensions=(3, 3, 3))
+    volume.cell_data["grade"] = np.arange(8.0)
+    structured = volume.cast_to_structured_grid()
+    data = [surface, curve, pyvista.PointSet(VERTICES), grid, volume, structured]
+    path = tmp_path / "compressed.geoh5"
+    options = {} if compression is None else {"compression": compression}
+
+    write_geoh5(data, path, **options)
+
+    levels = {}
+
+    def record(name, item):
+        # geoh5py always writes label dictionaries ("Value map") at level 9.
+        is_array = isinstance(item, h5py.Dataset) and not name.endswith("Value map")
+        if is_array and item.compression == "gzip":
+            levels[name] = item.compression_opts
+
+    with h5py.File(path, "r") as file:
+        file.visititems(record)
+    written = {name.rsplit("/", 1)[-1] for name in levels}
+    assert {"Vertices", "Cells", "Data", "U cell delimiters"} <= written
+    assert set(levels.values()) == {2 if compression is None else compression}
+
+
+@pytest.mark.parametrize("compression", [-1, 10, 2.0])
+def test_write_geoh5_rejects_invalid_compression(tmp_path: Path, compression):
+    path = tmp_path / "invalid.geoh5"
+
+    with pytest.raises(ValueError, match="compression"):
+        write_geoh5(pyvista.PointSet(VERTICES), path, compression=compression)
+
+    assert not path.exists()
 
 
 def test_vtkwrap_preserves_precision_and_existing_id_arrays(tmp_path: Path):
