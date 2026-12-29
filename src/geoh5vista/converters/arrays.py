@@ -231,7 +231,10 @@ def create_value_map(data: pyvista.DataSet, name: str) -> dict:
 
 
 def _value_map_from_values(values: np.ndarray) -> dict:
-    unique_values = np.unique(values)
+    return _value_map_from_unique(np.unique(values))
+
+
+def _value_map_from_unique(unique_values: np.ndarray) -> dict:
     # Check if there is already and "Unknown" entry in the unique values;
     # if so, set move it to position 0 and create the values dict from 0
     if "Unknown" in unique_values:
@@ -324,10 +327,11 @@ def _add_array_to_geoh5(
         if np.issubdtype(component.dtype, np.bool_):
             component = component.astype(np.int32)
         if data_type == "REFERENCED":
-            data_dict = _value_map_from_values(component)
+            unique_values = np.unique(component)
+            data_dict = _value_map_from_unique(unique_values)
             data_dict_inverted = {v: k for k, v in data_dict.items()}
-            # Map the string values to integer keys of the value map
-            ref_data = np.vectorize(data_dict_inverted.get)(component)
+            codes = np.array([data_dict_inverted[value] for value in unique_values], dtype=int)
+            ref_data = codes[np.searchsorted(unique_values, component)]
             output.add_data(
                 {component_name: {
                     "type": "REFERENCED",
