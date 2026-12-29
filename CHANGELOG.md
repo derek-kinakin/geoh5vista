@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.17.3 - 2026-12-29
 
 - Faster conversion of text arrays to referenced data when writing geoh5 files.
 
