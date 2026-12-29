@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.16.2 - 2026-12-29
 
 - `write_geoh5` now writes every block of a `MultiBlock`. Previously, blocks
   sharing a name wrote the first block repeatedly and omitted the others (nested
