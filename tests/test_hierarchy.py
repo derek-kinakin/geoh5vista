@@ -628,7 +628,7 @@ def test_hierarchy_only_surface_with_channels_and_properties(tmp_path, monkeypat
     assert not any(name.endswith(("/Vertices", "/Cells")) for name in reads)
     entry = next(entry for entry in entries if entry.uid == str(uid))
     loading = True
-    mesh = read_geoh5_entities(path, uid)[0]
+    mesh = read_geoh5_entities(path, uid, referenced_labels=True)[0]
     assert mesh.user_dict["geoh5"]["source"]["uid"] == entry.uid
     assert mesh.user_dict["geoh5"]["display"]["colour"] == [10, 20, 30]
     assert mesh.n_points == 3 and mesh.n_cells == 1

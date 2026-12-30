@@ -6,7 +6,12 @@ import pyvista
 from geoh5py.objects.points import Points
 from geoh5py.workspace.workspace import Workspace
 
-from .arrays import DEFAULT_COMPRESSION, add_data_to_geoh5, add_data_to_vtk
+from .arrays import (
+    DEFAULT_COMPRESSION,
+    _ordinary_referenced_metadata,
+    add_data_to_geoh5,
+    add_data_to_vtk,
+)
 from .metadata import add_entity_metadata, restore_entity_metadata
 
 __all__ = (
@@ -37,7 +42,7 @@ def points_geom_to_vtk(pts: Points) -> pyvista.PointSet:
     return output
 
 
-def points_to_vtk(pts: Points) -> pyvista.PointSet:
+def points_to_vtk(pts: Points, *, referenced_labels: bool = False) -> pyvista.PointSet:
     """Convert a ``geoh5py.objects.points.Points`` object to a ``pyvista.PointSet``.
 
     This function converts the geometry and transfers supported associated data.
@@ -46,6 +51,8 @@ def points_to_vtk(pts: Points) -> pyvista.PointSet:
     ----------
     pts : geoh5py.objects.points.Points
         The points to convert.
+    referenced_labels : bool, optional
+        Expand referenced codes into text arrays. Default is False.
 
     Returns
     -------
@@ -56,7 +63,7 @@ def points_to_vtk(pts: Points) -> pyvista.PointSet:
     output = points_geom_to_vtk(pts)
 
     # Now add point data:
-    output = add_data_to_vtk(output, pts)
+    output = add_data_to_vtk(output, pts, referenced_labels=referenced_labels)
     output = add_entity_metadata(output, pts)
 
     return output
@@ -114,9 +121,10 @@ def vtk_to_points(
         The newly created points.
 
     """
+    referenced = _ordinary_referenced_metadata(vtk)
     points = vtk_geom_to_points(
         vtk=vtk, workspace=workspace, name=name, compression=compression,
     )
-    points = add_data_to_geoh5(points, vtk, compression=compression)
+    points = add_data_to_geoh5(points, vtk, compression=compression, _referenced=referenced)
     points = restore_entity_metadata(points, vtk, name=points.name if name is not None else None)
     return points

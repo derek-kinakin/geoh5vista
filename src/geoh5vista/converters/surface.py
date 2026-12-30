@@ -8,7 +8,12 @@ from geoh5py.objects.object_base import ObjectBase
 from geoh5py.objects.surface import Surface
 from geoh5py.workspace.workspace import Workspace
 
-from .arrays import DEFAULT_COMPRESSION, add_data_to_geoh5, add_data_to_vtk
+from .arrays import (
+    DEFAULT_COMPRESSION,
+    _ordinary_referenced_metadata,
+    add_data_to_geoh5,
+    add_data_to_vtk,
+)
 from .metadata import add_entity_metadata, restore_entity_metadata
 
 __all__ = (
@@ -68,7 +73,7 @@ def surface_geom_to_vtk(trisurf: Surface) -> pyvista.PolyData:
     return pyvista.make_tri_mesh(trisurf.vertices, trisurf.cells)
 
 
-def surface_to_vtk(trisurf: Surface) -> pyvista.DataSet:
+def surface_to_vtk(trisurf: Surface, *, referenced_labels: bool = False) -> pyvista.DataSet:
     """Convert a ``geoh5py.objects.surface.Surface`` to a ``pyvista.PolyData`` object.
 
     This function converts the geometry and transfers supported associated data.
@@ -77,6 +82,8 @@ def surface_to_vtk(trisurf: Surface) -> pyvista.DataSet:
     ----------
     trisurf : geoh5py.objects.surface.Surface
         The surface to convert.
+    referenced_labels : bool, optional
+        Expand referenced codes into text arrays. Default is False.
 
     Returns
     -------
@@ -88,7 +95,7 @@ def surface_to_vtk(trisurf: Surface) -> pyvista.DataSet:
     output = surface_geom_to_vtk(trisurf)
 
     # Now add point data:
-    output = add_data_to_vtk(output, trisurf)
+    output = add_data_to_vtk(output, trisurf, referenced_labels=referenced_labels)
     output = add_entity_metadata(output, trisurf)
 
     return output
@@ -155,10 +162,11 @@ def vtk_to_surface(
         The newly created surface.
 
     """
+    referenced = _ordinary_referenced_metadata(vtk, surface=True)
     surface = vtk_geom_to_surface(
         vtk=vtk, workspace=workspace, name=name, compression=compression,
     )
-    surface = add_data_to_geoh5(surface, vtk, compression=compression)
+    surface = add_data_to_geoh5(surface, vtk, compression=compression, _referenced=referenced)
     surface = restore_entity_metadata(
         surface, vtk, name=surface.name if name is not None else None,
     )

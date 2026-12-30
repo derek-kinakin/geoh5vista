@@ -41,7 +41,7 @@ def test_curve_import_preserves_association_when_point_and_cell_counts_match(tmp
                 "value_map": {0: "Unknown", 1: "A", 2: "B"},
             },
         })
-    mesh = read_geoh5(source, mode="r")["loop"]
+    mesh = read_geoh5(source, mode="r", referenced_labels=True)["loop"]
     np.testing.assert_array_equal(mesh.point_data["vertex"], [1., 2., 3.])
     np.testing.assert_array_equal(mesh.cell_data["cell"], [4., 5., 6.])
     np.testing.assert_array_equal(mesh.cell_data["rock"], [1, 2, 1])

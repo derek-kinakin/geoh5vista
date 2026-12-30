@@ -235,6 +235,48 @@ def test_colour_persists_through_public_readers_and_writers(
     ("kind", "association"),
     [
         ("points", "point_data"),
+        ("curve", "cell_data"),
+        ("grid2d", "cell_data"),
+        ("blockmodel", "cell_data"),
+        ("structured", "cell_data"),
+    ],
+)
+@pytest.mark.parametrize("referenced_labels", [False, True])
+def test_colour_and_referenced_values_roundtrip_together(
+    tmp_path: Path, kind: str, association: str, referenced_labels: bool,
+):
+    mesh = _roundtrip_mesh(kind)
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    labels = np.where(np.arange(count) % 2, "B", "A")
+    colours = (np.arange(count * 4).reshape(count, 4) * 7).astype(np.uint8)
+    arrays = getattr(mesh, association)
+    arrays["rock"] = labels
+    arrays["colour"] = colours
+    source = tmp_path / "source.geoh5"
+    write_geoh5(mesh, source, entity_name="combined")
+    full = read_geoh5(source, referenced_labels=referenced_labels)["combined"]
+    uid = full.user_dict["geoh5"]["source"]["uid"]
+    selected = read_geoh5_entities(source, uid, referenced_labels=referenced_labels)[0]
+    target = tmp_path / "target.geoh5"
+    write_geoh5(full, target, entity_name="copied")
+    restored = read_geoh5(target, referenced_labels=referenced_labels)["copied"]
+
+    for result in (full, selected, restored):
+        data = getattr(result, association)
+        np.testing.assert_array_equal(data["colour"], colours)
+        np.testing.assert_array_equal(data["rock"], np.where(labels == "A", 1, 2))
+        assert result.user_dict["geoh5"]["arrays"]["rock"]["value_map"] == {
+            "0": "Unknown", "1": "A", "2": "B",
+        }
+        assert ("rock_names" in data) == referenced_labels
+        if referenced_labels:
+            np.testing.assert_array_equal(data["rock_names"], labels)
+
+
+@pytest.mark.parametrize(
+    ("kind", "association"),
+    [
+        ("points", "point_data"),
         ("curve", "point_data"),
         ("curve", "cell_data"),
         ("surface", "point_data"),

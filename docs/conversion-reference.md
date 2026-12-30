@@ -182,9 +182,49 @@ cell arrays, without a redundant `<name>_names` label array. Boolean VTK arrays
 are exported as integer channels containing 0 and 1, not native BooleanData,
 so native Boolean type is not preserved on export.
 
-Referenced cell arrays import as numeric codes and a separate `<name>_names`
-label array. Export writes these as separate channels rather than reconstructing
-the original value map. VTK string arrays reject non-ASCII labels.
+Referenced arrays on Points, Curve, Surface, Grid2D and BlockModel import as
+numeric codes by default. Native `VERTEX` and `CELL` associations are mapped
+explicitly to `point_data` and `cell_data` respectively. Their complete main
+value map, including unused keys, is stored in
+`mesh.user_dict["geoh5"]["arrays"][name]` with `uid`, `name`, `association`
+(`"VERTEX"` or `"CELL"`), `vtk_association` (`"point"` or `"cell"`), and
+`primitive_type` (`"REFERENCED"`).
+The `value_map` dictionary uses decimal string keys and Unicode text values.
+The map does not preserve unrelated type metadata, colour maps or auxiliary
+maps. Codes absent from the map remain unchanged.
+
+**Migration:** these objects no longer create `<name>_names` by default. Pass
+`referenced_labels=True` to `read_geoh5`, `read_geoh5_entities`, `geoh5wrap`,
+`entities_to_vtk`, or the direct object converter to create them. The generated array
+name is recorded as `labels_array` in the same entry; unmapped codes are
+displayed as their decimal text. VTK string arrays reject non-ASCII labels, so
+requesting labels for cells with such values raises an error; Unicode remains
+available in the metadata map. For ordinary objects, colliding source and
+generated array names are disambiguated using the source UID; the actual VTK
+name is the metadata key, while `name` retains the source name. Block models
+reject a generated label-name collision rather than overwriting it. Drillhole
+handling is unchanged. geoh5py may itself normalize duplicate on-disk channel
+names during loading; metadata records the names exposed by geoh5py.
+
+For plotting or filtering, use the numeric array and consult `value_map`
+for category names, for example `mesh.threshold([3, 3], scalars="rock")`
+to select code 3. Check `user_dict` after PyVista filters: some filters may
+discard field data and therefore the map. VTK XML save/reload retains it when
+field data is preserved. Interpolating point codes can create invalid categorical
+values even if the metadata survives; use categorical-safe filters.
+
+On export, referenced entries reconstruct a single native channel
+from current integer codes and the stored main map. Explicitly recorded label
+arrays are derived and must agree with the codes; conflicting, missing or
+malformed metadata/labels raise an error. If codes are edited with labels
+present, update the labels too (or remove both the label array and its
+`labels_array` metadata entry). Relationships are never inferred from suffixes.
+Without referenced metadata, export retains its existing behavior: numeric and
+text arrays are written as independent channels. Referenced output names that
+would collide with another output channel (including split components and
+Curve's generated `Line Index`) are rejected rather than silently renamed.
+Batch writes preflight referenced metadata before opening the workspace but are
+not transactional: other errors can occur after earlier objects are written.
 
 Geoh5 Entity Metadata Support
 -------------------

@@ -7,7 +7,11 @@ from pathlib import Path
 import pyvista
 from geoh5py.workspace.workspace import Workspace
 
-from ..converters.arrays import DEFAULT_COMPRESSION
+from ..converters.arrays import (
+    DEFAULT_COMPRESSION,
+    _ordinary_referenced_metadata,
+    _referenced_grid_metadata,
+)
 from ..converters.dispatch import vtkwrap
 
 __all__ = ("vtk_to_entities", "write_geoh5")
@@ -74,6 +78,12 @@ def write_geoh5(
             "Drillhole composite export is not supported. Use an explicit merged "
             "representation to export line geometry as curves."
         )
+    for item in data_list:
+        cell_type = item.get_cell(0).type.name if item.n_cells else ""
+        if cell_type in ("VOXEL", "HEXAHEDRON"):
+            _referenced_grid_metadata(item)
+        else:
+            _ordinary_referenced_metadata(item, surface=cell_type == "TRIANGLE")
     workspace_exists = Path(workspace_path).exists()
     status = "exists. Adding data." if workspace_exists else "Creating new workspace."
     print(f"Workspace {workspace_path} {status}")

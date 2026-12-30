@@ -33,6 +33,8 @@ __all__ = (
 
 def geoh5wrap(
     data: ObjectBase | DrillholeGroup | None,
+    *,
+    referenced_labels: bool = False,
 ) -> pyvista.DataSet | pyvista.MultiBlock | None:
     """Wrap a geoh5py data object as a PyVista data object.
 
@@ -44,6 +46,8 @@ def geoh5wrap(
     ----------
     data : geoh5py.objects.object_base.ObjectBase
         The geoh5py data object to wrap.
+    referenced_labels : bool, optional
+        Expand referenced codes into text arrays for supported objects. Default is False.
 
     Returns
     -------
@@ -63,6 +67,8 @@ def geoh5wrap(
         converter = GEOH5WRAPPERS.get(key)
         if converter is None:
             raise RuntimeError(f"Data of type ({key}) is not  currently supported.")
+        if key in {"BlockModel", "Points", "Curve", "Surface", "Grid2D"}:
+            return converter(data, referenced_labels=referenced_labels)
         return converter(data)
 
 
@@ -71,6 +77,7 @@ def entities_to_vtk(
     entity_list: list[ObjectBase | DrillholeGroup], *,
     drillhole_representation: Literal["composite", "merged"] = "composite",
     curve_tolerance: float = 0.01, load_only_visible: bool = False,
+    referenced_labels: bool = False,
 ) -> pyvista.MultiBlock:
     """Convert a list of geoh5py entities to a ``pyvista.MultiBlock`` object.
 
@@ -81,6 +88,8 @@ def entities_to_vtk(
     ----------
     entity_list : list
         A list of geoh5py entities to convert.
+    referenced_labels : bool, optional
+        Expand referenced codes into text arrays for supported objects. Default is False.
 
     Returns
     -------
@@ -104,7 +113,7 @@ def entities_to_vtk(
                 item, curve_tolerance=curve_tolerance, representation=drillhole_representation,
             )
         else:
-            e = geoh5wrap(item)
+            e = geoh5wrap(item, referenced_labels=referenced_labels)
         if e is not None:
             name = e.user_dict["geoh5"]["display"]["name"]
             if name in names:

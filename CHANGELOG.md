@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.19.0 - 2026-12-30
 
 - `read_geoh5` now accepts only `r` and `r+` modes; creating or truncating
   modes are rejected before opening the source. Previously `mode="w"` could
@@ -13,6 +13,22 @@
   reporting its `KeyError` as an unsupported dataset type.
 - Import native colour channels as RGBA arrays, preserving colours written by
   supported exporters. RGB inputs acquire an opaque alpha component.
+- **Breaking:** Points, Curve, Surface, and Grid2D referenced data now loads
+  numeric codes and the complete main value map without expanded text arrays.
+  Pass `referenced_labels=True` to restore labels. Export reconstructs native
+  referenced channels from the codes and map in `user_dict["geoh5"]`.
+
+## 0.18.0 - 2026-12-29
+
+- **Breaking:** block-model referenced data now loads numeric codes without
+  expanded `<name>_names` arrays. Pass `referenced_labels=True` to restore
+  labels. The complete main value map is retained in `user_dict["geoh5"]`
+  and restored when exporting a block model.
+- Block model reads use less memory. `read_geoh5` no longer keeps a second copy
+  of each data array until the next garbage collection, and variable-spacing
+  grids are built with fewer temporary arrays. In synthetic tests (4 million
+  cells, four channels) peak memory growth fell from about 132 to 86 MiB for
+  uniform models and from 416 to 181 MiB for variable-spacing models.
 
 ## 0.17.3 - 2026-12-29
 
