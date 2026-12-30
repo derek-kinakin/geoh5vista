@@ -402,6 +402,45 @@ def test_missing_float_and_integer_values_survive_persisted_roundtrip(
         ("structured", "cell_data"),
     ],
 )
+def test_observation_names_are_not_treated_as_bookkeeping(
+    tmp_path: Path, kind: str, association: str,
+):
+    mesh = _roundtrip_mesh(kind)
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    names = (
+        "Azimuth", "Dip", "DEPTH (Static-Survey)", "Maxwell plate", "Loop radius", "ioGAS Points",
+    )
+    for index, name in enumerate(names):
+        getattr(mesh, association)[name] = np.arange(count, dtype=float) + index
+    source = tmp_path / "source.geoh5"
+    write_geoh5(mesh, source, entity_name="measurements")
+    full = read_geoh5(source)["measurements"]
+    uid = full.user_dict["geoh5"]["source"]["uid"]
+    selected = read_geoh5_entities(source, uid)[0]
+    target = tmp_path / "target.geoh5"
+    write_geoh5(full, target, entity_name="copied")
+    restored = read_geoh5(target)["copied"]
+
+    for actual in (full, selected, restored):
+        for name in names:
+            np.testing.assert_array_equal(
+                getattr(actual, association)[name], getattr(mesh, association)[name]
+            )
+
+
+@pytest.mark.parametrize(
+    ("kind", "association"),
+    [
+        ("points", "point_data"),
+        ("curve", "point_data"),
+        ("curve", "cell_data"),
+        ("surface", "point_data"),
+        ("surface", "cell_data"),
+        ("grid2d", "cell_data"),
+        ("blockmodel", "cell_data"),
+        ("structured", "cell_data"),
+    ],
+)
 @pytest.mark.parametrize(
     ("value", "dtype"),
     [

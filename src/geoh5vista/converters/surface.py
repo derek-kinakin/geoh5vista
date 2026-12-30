@@ -125,7 +125,7 @@ def vtk_geom_to_surface(
     Raises
     ------
     ValueError
-        If the VTK object is not a triangular mesh.
+        If the VTK object is not a triangular mesh or its geometry is invalid.
 
     """
 
@@ -137,6 +137,7 @@ def vtk_geom_to_surface(
     # extract triangle faces without VTK padding
     connectivity = vtk.faces if isinstance(vtk, pyvista.PolyData) else vtk.cells
     cells = connectivity.reshape((vtk.n_cells, 4))[:, 1:]
+    _validate_surface_geometry(points, cells)
 
     surface = Surface.create(
         workspace=workspace, name=name, vertices=points, cells=cells, compression=compression,

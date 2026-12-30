@@ -91,7 +91,8 @@ def add_data_to_vtk(
 
     fields = sorted(
         (child for child in entity.children
-         if isinstance(child, (Colour, FloatData, IntegerData)) and child.name not in _DATASKIP),
+         if isinstance(child, (Colour, FloatData, IntegerData))
+         and (child.name not in _DATASKIP or child.association.name in ("VERTEX", "CELL"))),
         key=lambda child: (child.name, str(child.uid)),
     )
     reserved = {data.name for data in fields}
@@ -230,7 +231,7 @@ def add_data_to_vtk_grid(
 
     """
 
-    fields = [f for f in entity.get_data_list() if f not in _DATASKIP]
+    fields = entity.get_data_list()
 
     provenance = {}
     for f in fields:
@@ -238,6 +239,8 @@ def add_data_to_vtk_grid(
         if not data_obj_list:
             continue
         data = data_obj_list[0]
+        if f in _DATASKIP and data.association.name not in ("VERTEX", "CELL"):
+            continue
         values = _data_values(data)
         if values is None or entity.shape is None:
             continue

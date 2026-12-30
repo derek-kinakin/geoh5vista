@@ -189,6 +189,10 @@ Native Boolean channels on ordinary objects now import as Boolean point or
 cell arrays, without a redundant `<name>_names` label array. Boolean VTK arrays
 are exported as integer channels containing 0 and 1, not native BooleanData,
 so native Boolean type is not preserved on export.
+Vertex and cell observations are not omitted merely because their names match
+bookkeeping fields such as `Azimuth` or `Dip`. Object-associated channels with
+bookkeeping names remain excluded. Native text channels on ordinary objects
+are not supported for round trips.
 
 Ordinary integer arrays must fit the signed 32-bit range; wider signed or
 unsigned inputs outside that range raise `ValueError` rather than wrapping.
@@ -584,7 +588,9 @@ For mixed-cell datasets, only cells matching the first cell's type are exported.
 Line and triangle `UnstructuredGrid` datasets are supported alongside
 `PolyData`. Polyline cells are split into consecutive two-point Curve segments;
 each segment receives its original cell's data. Polylines with fewer than two
-points are rejected.
+points are rejected. Surface imports and exports require finite vertices,
+in-range triangle indices, and at least one nonzero-area triangle; any
+degenerate triangles accompanying valid triangles are retained.
 
 Earlier versions could round PolyData coordinates to float32 during writing,
 even though the resulting geoh5 vertices were stored as float64. Affected files

@@ -19,7 +19,7 @@ CONVERTERS: dict[str, tuple[str, str]] = {
 
 SUPPORTED = list(CONVERTERS)
 
-# Data channels that carry display or survey bookkeeping, not observations.
+# Object-associated channels that may carry display or survey bookkeeping.
 _DATASKIP = [
     'Azimuth',
     'DEPTH (Static-Survey)',

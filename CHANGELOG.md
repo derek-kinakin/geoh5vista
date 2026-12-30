@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reject invalid or wholly degenerate triangular surfaces before export, matching
+  surface import validation.
+- Preserve vertex- and cell-associated measurements named like survey or
+  display bookkeeping, including `Azimuth` and `Dip`.
 - Reject point-data arrays during block-model export instead of silently
   discarding them.
 - Ensure generated MultiBlock names remain unique when they collide with

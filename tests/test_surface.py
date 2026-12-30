@@ -229,6 +229,43 @@ def test_vtk_geom_to_surface_rejects_non_triangles(tmp_path: Path):
         assert ws.get_entity("surface") == [None]
 
 
+@pytest.mark.parametrize("kind", ["degenerate", "nonfinite", "out-of-range"])
+@pytest.mark.parametrize("unstructured", [False, True])
+@pytest.mark.parametrize("converter", [vtk_geom_to_surface, vtk_to_surface])
+def test_surface_export_rejects_unreadable_geometry(tmp_path, kind, unstructured, converter):
+    vertices = VERTICES[:3].copy()
+    faces = [3, 0, 1, 2]
+    if kind == "degenerate":
+        vertices[2] = vertices[1]
+    elif kind == "nonfinite":
+        vertices[2, 0] = np.nan
+    else:
+        faces[-1] = len(vertices)
+    mesh = pyvista.PolyData(vertices, faces=faces)
+    if unstructured:
+        mesh = mesh.cast_to_unstructured_grid()
+
+    with Workspace.create(tmp_path / "invalid.geoh5") as ws:
+        with pytest.raises(ValueError):
+            converter(mesh, ws, "invalid")
+        assert ws.get_entity("invalid") == [None]
+
+
+@pytest.mark.parametrize("unstructured", [False, True])
+def test_surface_export_retains_degenerate_cells_when_some_have_area(tmp_path, unstructured):
+    mesh = pyvista.PolyData(VERTICES, faces=[3, 0, 0, 1, 3, 0, 1, 2])
+    mesh.cell_data["grade"] = [5.0, 9.0]
+    if unstructured:
+        mesh = mesh.cast_to_unstructured_grid()
+    path = tmp_path / "mixed.geoh5"
+    with Workspace.create(path) as ws:
+        uid = vtk_to_surface(mesh, ws, "mixed").uid
+    with Workspace(path, mode="r") as ws:
+        result = surface_to_vtk(ws.get_entity(uid)[0])
+        np.testing.assert_array_equal(result.faces, mesh.cells if unstructured else mesh.faces)
+        np.testing.assert_array_equal(result.cell_data["grade"], [5.0, 9.0])
+
+
 def test_vtk_geom_to_surface_name(vtk_surface: pyvista.PolyData, tmp_path: Path):
     with Workspace.create(tmp_path / "out.geoh5") as ws:
         result = vtk_geom_to_surface(vtk_surface, ws, "my_surface")

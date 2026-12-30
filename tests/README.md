@@ -45,7 +45,9 @@ both full and selective reads. Native fixtures independently check geometry
 and data after export. Additional parameterized tests cover rotations, signed
 spacing, coordinate precision, Boolean conversion, integer range boundaries
 and overflow rejection, block-model point-data rejection, and selected failure
-paths.
+paths. Surface export tests reject unreadable geometry while retaining
+degenerate cells in otherwise valid persisted meshes. Observation names shared
+with bookkeeping fields are checked across full and selective reads and export.
 This is not exhaustive evidence for all geoh5 data types, metadata, or
 producer versions. The [conversion reference](../docs/conversion-reference.md)
 records intentional losses and unsupported directions. The CI fixtures are
