@@ -1,5 +1,12 @@
 # Release notes
 
+## Unreleased
+
+- Fix Curve export of polylines and line UnstructuredGrids, preserving segment
+  connectivity and repeating cell data across the generated segments.
+- Fix triangular UnstructuredGrid export to Surface.
+- Validate drillhole curve tolerance consistently in full and selective reads.
+
 ## 0.19.0 - 2026-12-30
 
 - `read_geoh5` now accepts only `r` and `r+` modes; creating or truncating

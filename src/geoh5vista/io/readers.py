@@ -72,12 +72,15 @@ def read_geoh5(
     Raises
     ------
     ValueError
-        If the mode or drillhole representation is unsupported.
+        If the mode or drillhole representation is unsupported, or the curve
+        tolerance is not finite and positive.
     """
     if mode not in ("r", "r+"):
         raise ValueError("mode must be 'r' or 'r+'; creating modes are not supported.")
     if drillhole_representation not in ("composite", "merged"):
         raise ValueError("drillhole_representation must be 'composite' or 'merged'.")
+    if not 0 < curve_tolerance < float("inf"):
+        raise ValueError("curve_tolerance must be finite and positive.")
     if not Path(workspace_path).exists():
         raise FileNotFoundError(f"Workspace file {workspace_path} not found.")
     with h5py.File(workspace_path, "r") as source:

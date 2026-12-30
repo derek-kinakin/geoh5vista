@@ -221,6 +221,14 @@ def test_vtk_geom_to_surface_cells(vtk_surface: pyvista.PolyData, tmp_path: Path
         np.testing.assert_array_equal(result.cells, CELLS)
 
 
+def test_vtk_geom_to_surface_rejects_non_triangles(tmp_path: Path):
+    mesh = pyvista.PolyData(VERTICES, faces=[4, 0, 1, 2, 3])
+    with Workspace.create(tmp_path / "out.geoh5") as ws:
+        with pytest.raises(ValueError, match="only triangles"):
+            vtk_geom_to_surface(mesh, ws, "surface")
+        assert ws.get_entity("surface") == [None]
+
+
 def test_vtk_geom_to_surface_name(vtk_surface: pyvista.PolyData, tmp_path: Path):
     with Workspace.create(tmp_path / "out.geoh5") as ws:
         result = vtk_geom_to_surface(vtk_surface, ws, "my_surface")

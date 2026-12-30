@@ -28,6 +28,8 @@ __all__ = (
     "add_data_to_vtk_grid",
     "add_drillhole_interval_data_to_vtk",
     "add_grid_data_to_geoh5",
+    "create_value_map",
+    "get_data_type",
     "get_vtk_array_association",
 )
 

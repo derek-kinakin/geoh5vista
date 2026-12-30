@@ -86,7 +86,7 @@ def vtk_geom_to_curve(
     Parameters
     ----------
     vtk : pyvista.PolyData | pyvista.UnstructuredGrid
-        The VTK object to convert. It must have lines.
+        The VTK object to convert. It must contain lines or polylines.
     workspace : geoh5py.workspace.Workspace
         The geoh5py workspace to add the new curve to.
     name : str
@@ -100,20 +100,37 @@ def vtk_geom_to_curve(
     Raises
     ------
     ValueError
-        If the VTK object is not a PolyData object with lines.
+        If the VTK object does not contain only lines or polylines.
 
     """
 
+    vtk = _line_segments(vtk)
     points = vtk.points
-    if vtk.lines is None:
-        lines = vtk.cells.reshape(-1, 3)[:, 1:]
-    else:
-        lines = vtk.lines.reshape(-1, 3)[:, 1:]
+    connectivity = vtk.lines if isinstance(vtk, pyvista.PolyData) else vtk.cells
+    lines = connectivity.reshape(-1, 3)[:, 1:]
 
     curve = Curve.create(
         workspace=workspace, name=name, vertices=points, cells=lines, compression=compression,
     )
     return curve
+
+
+def _line_segments(
+    vtk: pyvista.PolyData | pyvista.UnstructuredGrid,
+) -> pyvista.PolyData | pyvista.UnstructuredGrid:
+    if not isinstance(vtk, (pyvista.PolyData, pyvista.UnstructuredGrid)):
+        raise TypeError("Curve geometry requires PolyData or UnstructuredGrid.")
+    cell_types = set(vtk.distinct_cell_types)
+    if not cell_types or not cell_types <= {pyvista.CellType.LINE, pyvista.CellType.POLY_LINE}:
+        raise ValueError("Curve geometry must contain only lines or polylines.")
+    if pyvista.CellType.POLY_LINE in cell_types:
+        vtk = vtk.cast_to_unstructured_grid()
+        if np.any(np.diff(vtk.cell_offsets) < 2):
+            raise ValueError("Curve polylines must contain at least two points.")
+        vtk = vtk.triangulate()
+        if not vtk.n_cells or set(vtk.distinct_cell_types) != {pyvista.CellType.LINE}:
+            raise ValueError("Curve polylines must contain at least two points.")
+    return vtk
 
 
 def vtk_to_curve(
@@ -123,7 +140,8 @@ def vtk_to_curve(
     """Convert ``pyvista.PolyData`` or ``pyvista.UnstructuredGrid`` to a geoh5py ``Curve``.
 
     This calls ``vtk_geom_to_curve`` and transfers supported arrays and
-    display metadata to the created entity.
+    display metadata to the created entity. Polylines are split into
+    two-point segments, with cell data repeated for each segment.
 
     Parameters
     ----------
@@ -140,6 +158,7 @@ def vtk_to_curve(
         The newly created curve.
 
     """
+    vtk = _line_segments(vtk)
     referenced = _ordinary_referenced_metadata(vtk)
     curve = vtk_geom_to_curve(vtk=vtk, workspace=workspace, name=name, compression=compression)
     curve = add_data_to_geoh5(curve, vtk, compression=compression, _referenced=referenced)

@@ -133,6 +133,15 @@ def test_vtkwrap_propagates_converter_keyerror(monkeypatch, tmp_path: Path):
         vtkwrap(pyvista.PointSet(VERTICES), tmp_path / "unused.geoh5")
 
 
+@pytest.mark.parametrize("tolerance", [0.0, -1.0, float("inf"), float("nan")])
+def test_full_reader_rejects_invalid_curve_tolerance(tmp_path: Path, tolerance: float):
+    path = tmp_path / "points.geoh5"
+    with Workspace.create(path) as ws:
+        Points.create(ws, vertices=VERTICES)
+    with pytest.raises(ValueError, match="curve_tolerance"):
+        read_geoh5(path, curve_tolerance=tolerance)
+
+
 @pytest.mark.parametrize("kind", ["points", "curve", "surface", "grid2d", "blockmodel"])
 def test_native_persisted_roundtrip_geometry_and_data(tmp_path: Path, kind):
     source = tmp_path / "native.geoh5"
@@ -403,6 +412,67 @@ def test_write_geoh5_mixed_cells_preserve_precision_and_selection(tmp_path: Path
         assert list(entity.visual_parameters.colour) == [12, 34, 56]
     _assert_mesh_unchanged(mesh, original)
     assert mesh.points.dtype == dtype
+
+
+@pytest.mark.parametrize("unstructured", [False, True])
+def test_polyline_export_preserves_segments_and_cell_data(tmp_path: Path, unstructured: bool):
+    mesh = pyvista.PolyData(UTM_VERTICES.copy(), lines=[3, 0, 1, 2, 4, 1, 2, 3, 4])
+    mesh.point_data["sample"] = np.arange(5, dtype=float)
+    mesh.cell_data["rock"] = np.array([3, 10], dtype=np.int32)
+    mesh.cell_data["rock_names"] = np.array(["A", "B"])
+    mesh.user_dict["geoh5"] = {
+        "schema_version": 1,
+        "arrays": {"rock": {
+            "name": "rock", "association": "CELL", "vtk_association": "cell",
+            "primitive_type": "REFERENCED",
+            "value_map": {"0": "Unknown", "3": "A", "10": "B"},
+            "labels_array": "rock_names",
+        }},
+    }
+    if unstructured:
+        mesh = mesh.cast_to_unstructured_grid()
+    original = mesh.copy(deep=True)
+    path = tmp_path / "polyline.geoh5"
+
+    write_geoh5(mesh, path, entity_name="polyline")
+
+    with Workspace(path, mode="r") as ws:
+        curve = ws.get_entity("polyline")[0]
+        np.testing.assert_array_equal(curve.vertices, UTM_VERTICES)
+        np.testing.assert_array_equal(curve.cells, [[0, 1], [1, 2], [1, 2], [2, 3], [3, 4]])
+        np.testing.assert_array_equal(curve.get_data("sample")[0].values, np.arange(5))
+        rock = curve.get_data("rock")[0]
+        np.testing.assert_array_equal(rock.values, [3, 3, 10, 10, 10])
+        assert rock.association.name == "CELL"
+        assert rock.entity_type.primitive_type.name == "REFERENCED"
+        assert not curve.get_data("rock_names")
+    restored = read_geoh5(path, referenced_labels=True)["polyline"]
+    np.testing.assert_array_equal(restored.cell_data["rock_names"], ["A", "A", "B", "B", "B"])
+    _assert_mesh_unchanged(mesh, original)
+
+
+@pytest.mark.parametrize("kind", ["curve", "surface"])
+def test_unstructured_grid_export_preserves_geometry_and_data(tmp_path: Path, kind: str):
+    mesh = _roundtrip_mesh(kind).cast_to_unstructured_grid()
+    mesh.point_data["sample"] = np.arange(mesh.n_points)
+    mesh.cell_data["grade"] = np.arange(mesh.n_cells) + 10
+    mesh.user_dict["geoh5"] = {"schema_version": 1}
+    original = mesh.copy(deep=True)
+    path = tmp_path / "unstructured.geoh5"
+
+    write_geoh5(mesh, path, entity_name=kind)
+
+    with Workspace(path, mode="r") as ws:
+        entity = ws.get_entity(kind)[0]
+        np.testing.assert_array_equal(entity.vertices, mesh.points)
+        np.testing.assert_array_equal(
+            entity.cells, [mesh.get_cell(i).point_ids for i in range(mesh.n_cells)],
+        )
+        np.testing.assert_array_equal(
+            entity.get_data("sample")[0].values, mesh.point_data["sample"],
+        )
+        np.testing.assert_array_equal(entity.get_data("grade")[0].values, mesh.cell_data["grade"])
+    _assert_mesh_unchanged(mesh, original)
 
 
 @pytest.mark.parametrize("container", ["single", "list", "multiblock"])

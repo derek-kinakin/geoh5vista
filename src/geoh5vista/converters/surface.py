@@ -124,13 +124,18 @@ def vtk_geom_to_surface(
     Raises
     ------
     ValueError
-        If the VTK object is not a triangular mesh PolyData object.
+        If the VTK object is not a triangular mesh.
 
     """
 
+    if not isinstance(vtk, (pyvista.PolyData, pyvista.UnstructuredGrid)):
+        raise TypeError("Surface geometry requires PolyData or UnstructuredGrid.")
+    if set(vtk.distinct_cell_types) != {pyvista.CellType.TRIANGLE}:
+        raise ValueError("Surface geometry must contain only triangles.")
     points = vtk.points
     # extract triangle faces without VTK padding
-    cells = vtk.faces.reshape((vtk.n_cells, 4))[:, 1:]
+    connectivity = vtk.faces if isinstance(vtk, pyvista.PolyData) else vtk.cells
+    cells = connectivity.reshape((vtk.n_cells, 4))[:, 1:]
 
     surface = Surface.create(
         workspace=workspace, name=name, vertices=points, cells=cells, compression=compression,

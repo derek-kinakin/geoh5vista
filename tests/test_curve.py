@@ -141,6 +141,33 @@ def test_vtk_geom_to_curve_cells(vtk_curve: pyvista.PolyData, tmp_path: Path):
         np.testing.assert_array_equal(result.cells, CELLS)
 
 
+@pytest.mark.parametrize("unstructured", [False, True])
+def test_vtk_geom_to_curve_expands_polyline(tmp_path: Path, unstructured: bool):
+    mesh = pyvista.PolyData(VERTICES, lines=[4, 0, 1, 2, 3])
+    if unstructured:
+        mesh = mesh.cast_to_unstructured_grid()
+    with Workspace.create(tmp_path / "out.geoh5") as ws:
+        result = vtk_geom_to_curve(mesh, ws, "curve")
+        np.testing.assert_array_equal(result.cells, CELLS)
+        np.testing.assert_array_equal(result.vertices, VERTICES)
+
+
+def test_vtk_geom_to_curve_rejects_non_line_cells(tmp_path: Path):
+    mesh = pyvista.PolyData(VERTICES, faces=[3, 0, 1, 2])
+    with Workspace.create(tmp_path / "out.geoh5") as ws:
+        with pytest.raises(ValueError, match="only lines or polylines"):
+            vtk_geom_to_curve(mesh, ws, "curve")
+        assert ws.get_entity("curve") == [None]
+
+
+def test_vtk_geom_to_curve_rejects_degenerate_polyline(tmp_path: Path):
+    mesh = pyvista.PolyData(VERTICES, lines=[1, 0, 3, 1, 2, 3])
+    with Workspace.create(tmp_path / "out.geoh5") as ws:
+        with pytest.raises(ValueError, match="at least two points"):
+            vtk_geom_to_curve(mesh, ws, "curve")
+        assert ws.get_entity("curve") == [None]
+
+
 # ---------------------------------------------------------------------------
 # Round-trip — write and read back end-to-end
 # ---------------------------------------------------------------------------

@@ -32,8 +32,8 @@ Conversion (`geoh5vista.converters`):
 | Entity | Public geoh5 persistence evidence | Further focused evidence |
 | --- | --- | --- |
 | Points | Both directions, numeric data, NaNs, RGB/RGBA, display metadata | `test_points.py`, `test_boolean_conversion.py` |
-| Curve | Both directions, point/cell data, NaNs, RGB/RGBA, display metadata | `test_curve.py`, `test_data.py`, `test_boolean_conversion.py` |
-| Surface | Both directions, point/cell data, NaNs, display metadata | `test_surface.py`, `test_boolean_conversion.py`; RGB is split |
+| Curve | Both directions, point/cell data, NaNs, RGB/RGBA, display metadata; PolyData and UnstructuredGrid polylines split into segments | `test_curve.py`, `test_data.py`, `test_boolean_conversion.py` |
+| Surface | Both directions, point/cell data, NaNs, display metadata; triangular UnstructuredGrid export | `test_surface.py`, `test_boolean_conversion.py`; RGB is split |
 | Grid2D | Both directions, cell data, NaNs, RGB/RGBA, display metadata | `test_grid2d.py`, `test_boolean_conversion.py` |
 | Block model | Both directions for ImageData and StructuredGrid, cell data, NaNs, RGB/RGBA, display metadata | `test_blockmodel.py`, `test_boolean_conversion.py` |
 | Workspace / MultiBlock | Multiple and nested inputs, duplicate names and append behavior | `test_wrapper.py`, `test_hierarchy.py` |
