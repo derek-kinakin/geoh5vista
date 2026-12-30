@@ -12,6 +12,7 @@ from geoh5py.objects.curve import Curve
 from geoh5py.objects.grid2d import Grid2D
 from geoh5py.objects.points import Points
 from geoh5py.objects.surface import Surface
+from geoh5py.shared import FLOAT_NDV
 from geoh5py.workspace import Workspace
 
 from geoh5vista.converters.dispatch import VTKWRAPPERS, entities_to_vtk, vtkwrap
@@ -464,6 +465,118 @@ def test_export_rejects_wide_integer_values_before_creating_entity(
 
     with Workspace(path, mode="r") as ws:
         assert ws.get_entity("invalid") == [None]
+
+
+@pytest.mark.parametrize(
+    ("kind", "association"),
+    [
+        ("points", "point_data"),
+        ("curve", "point_data"),
+        ("curve", "cell_data"),
+        ("surface", "point_data"),
+        ("surface", "cell_data"),
+        ("grid2d", "cell_data"),
+        ("blockmodel", "cell_data"),
+        ("structured", "cell_data"),
+    ],
+)
+@pytest.mark.parametrize(
+    "value",
+    [
+        1e300, -1e300, 1e-300, -1e-300, FLOAT_NDV,
+        np.nextafter(np.float64(np.float32(FLOAT_NDV)), np.inf),
+    ],
+)
+def test_export_rejects_destructive_float_cast_before_creating_entity(
+    tmp_path: Path, kind: str, association: str, value: float,
+):
+    mesh = _roundtrip_mesh(kind)
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    values = np.ones((count, 2), dtype=np.float64)
+    values[-1, 1] = value
+    getattr(mesh, association)["measurements"] = values
+    path = tmp_path / "out.geoh5"
+
+    with pytest.raises(ValueError, match=r"measurements.*cannot be stored"):
+        write_geoh5(mesh, path, entity_name="invalid")
+
+    with Workspace(path, mode="r") as ws:
+        assert ws.get_entity("invalid") == [None]
+
+
+def test_float_validation_checks_large_arrays_after_first_chunk(tmp_path: Path):
+    count = 262_145
+    mesh = pyvista.PointSet(np.zeros((count, 3)))
+    values = np.ones(count, dtype=np.float64)
+    values[-1] = 1e300
+    mesh.point_data["values"] = values
+    path = tmp_path / "out.geoh5"
+
+    with pytest.raises(ValueError, match=r"values.*cannot be stored"):
+        write_geoh5(mesh, path, entity_name="invalid")
+
+    with Workspace(path, mode="r") as ws:
+        assert ws.get_entity("invalid") == [None]
+
+
+@pytest.mark.parametrize(
+    "kind", ["points", "curve", "surface", "grid2d", "blockmodel", "structured"]
+)
+def test_float_values_roundtrip_at_geoh5_float_precision(tmp_path: Path, kind: str):
+    mesh = _roundtrip_mesh(kind)
+    association = "point_data" if kind in ("points", "curve", "surface") else "cell_data"
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    sentinel = np.float32(FLOAT_NDV)
+    values = np.resize(
+        np.array([
+            1.123456789012345, np.nan, np.inf, -np.inf, 0,
+            np.nextafter(sentinel, np.float32(0)),
+            np.nextafter(sentinel, np.float32(np.inf)),
+            np.nextafter(np.float32(0), np.float32(1)),
+        ], dtype=np.float64),
+        count,
+    )
+    getattr(mesh, association)["values"] = values
+    path = tmp_path / "out.geoh5"
+
+    write_geoh5(mesh, path, entity_name="model")
+    restored = getattr(read_geoh5(path)["model"], association)["values"]
+    np.testing.assert_array_equal(restored, values.astype(np.float32))
+
+
+@pytest.mark.parametrize("kind", ["points", "grid2d", "blockmodel"])
+def test_read_float64_native_channel_uses_geoh5py_precision(tmp_path: Path, kind: str):
+    mesh = _roundtrip_mesh(kind)
+    association = "point_data" if kind == "points" else "cell_data"
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    expected = np.arange(count, dtype=np.float64) + 1.123456789012345
+    getattr(mesh, association)["values"] = expected
+    path = tmp_path / "source.geoh5"
+    write_geoh5(mesh, path, entity_name="model")
+    with Workspace(path, mode="r") as ws:
+        entity = ws.get_entity("model")[0]
+        entity_uid = entity.uid
+        data_uid = entity.get_data("values")[0].uid
+        if kind == "blockmodel":
+            n_u, n_v, n_z = entity.shape
+            native_values = expected.reshape((n_u, n_v, n_z), order="F")
+            native_values = native_values.transpose(1, 0, 2).flatten(order="C")
+        else:
+            native_values = expected
+    with h5py.File(path, "r+") as file:
+        group = file["GEOSCIENCE"]["Data"][f"{{{data_uid}}}"]
+        del group["Data"]
+        group.create_dataset("Data", data=native_values)
+
+    full = read_geoh5(path)["model"]
+    selected = read_geoh5_entities(path, entity_uid)[0]
+    for restored in (full, selected):
+        np.testing.assert_array_equal(
+            getattr(restored, association)["values"], expected.astype(np.float32)
+        )
+    with h5py.File(path, "r") as file:
+        actual = file["GEOSCIENCE"]["Data"][f"{{{data_uid}}}"]["Data"][:]
+    np.testing.assert_array_equal(actual, native_values)
 
 
 @pytest.mark.parametrize(

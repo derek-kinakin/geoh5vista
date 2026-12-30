@@ -12,6 +12,7 @@ import pyvista
 from geoh5py.data import Colour
 from geoh5py.data.boolean_data import BooleanData
 from geoh5py.data.data import Data
+from geoh5py.data.data_type import DataTypeEnum
 from geoh5py.data.float_data import FloatData
 from geoh5py.data.integer_data import IntegerData
 from geoh5py.data.referenced_data import ReferencedData
@@ -19,6 +20,7 @@ from geoh5py.objects.block_model import BlockModel
 from geoh5py.objects.drillhole import Drillhole
 from geoh5py.objects.object_base import ObjectBase
 from geoh5py.objects.surface import Surface
+from geoh5py.shared import FLOAT_NDV
 from geoh5py.shared.utils import find_unique_name
 
 from .metadata import _read_user_dict, _unique_name
@@ -39,6 +41,7 @@ __all__ = (
 DEFAULT_COMPRESSION: Final = 2
 """Default gzip level for written geometry and data; geoh5py's own default is 5."""
 
+_FLOAT_VALIDATION_CHUNK: Final = 262_144
 _UNCACHED_READS: ContextVar[bool] = ContextVar("geoh5vista_uncached_reads", default=False)
 
 
@@ -523,6 +526,26 @@ def _validate_text_values(name: str, values: np.ndarray) -> None:
             )
 
 
+def _validate_float_values(name: str, values: np.ndarray) -> None:
+    """Reject finite float values that would become infinity, zero, or no-data."""
+    if values.dtype.kind != "f":
+        return
+    dtype = np.dtype(DataTypeEnum.FLOAT.value)
+    sentinel = np.asarray(FLOAT_NDV, dtype=dtype)
+    for start in range(0, values.size, _FLOAT_VALIDATION_CHUNK):
+        source = values.flat[start : start + _FLOAT_VALIDATION_CHUNK]
+        with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+            stored = source.astype(dtype, copy=False)
+        finite = np.isfinite(source)
+        if np.any(finite & (
+            ~np.isfinite(stored) | ((source != 0) & (stored == 0)) | (stored == sentinel)
+        )):
+            raise ValueError(
+                f"Float array {name!r} contains finite values that cannot be stored "
+                "without becoming infinity, zero, or the geoh5 no-data sentinel."
+            )
+
+
 def _validate_export_arrays(
     data: pyvista.DataSet, referenced: dict, *, cell_only: bool = False,
 ) -> None:
@@ -542,6 +565,7 @@ def _validate_export_arrays(
                 continue
             values = np.asarray(arrays[name])
             _validate_integer_values(name, values)
+            _validate_float_values(name, values)
             _validate_text_values(name, values)
 
 
@@ -609,8 +633,9 @@ def add_data_to_geoh5(
     ------
     ValueError
         If an ordinary integer array contains values outside the signed
-        32-bit geoh5 range, text labels collide case-insensitively, or output
-        channel names collide. Referenced codes use their separate unsigned range.
+        32-bit geoh5 range, finite float values cannot be stored safely,
+        text labels collide case-insensitively, or output channel names
+        collide. Referenced codes use their separate unsigned range.
 
     """
     if _referenced is None:
@@ -738,8 +763,9 @@ def add_grid_data_to_geoh5(
     ------
     ValueError
         If an ordinary integer cell array contains values outside the signed
-        32-bit geoh5 range, text labels or output channel names collide, or
-        point data is present. Referenced codes use their separate unsigned range.
+        32-bit geoh5 range, finite float values cannot be stored safely, text
+        labels or output channel names collide, or point data is present.
+        Referenced codes use their separate unsigned range.
 
     """
     if data.point_data:

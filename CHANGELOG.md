@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject finite float-channel values that would become infinity, zero, or
+  no-data during geoh5py conversion; document float32 observation precision.
 - Reject same-association output name collisions and existing target channel
   names rather than silently renaming observations.
 - Avoid accumulating generated Curve `Line Index` channels on repeated
