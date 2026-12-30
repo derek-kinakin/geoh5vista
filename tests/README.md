@@ -44,8 +44,9 @@ The bidirectional cases in `test_wrapper.py` reopen the output and exercise
 both full and selective reads. Native fixtures independently check geometry
 and data after export. Additional parameterized tests cover rotations, signed
 spacing, coordinate precision, Boolean conversion, integer range boundaries
-and overflow rejection, text-label collision rejection, component label
-round trips, block-model point-data rejection, and selected failure paths.
+and overflow rejection, text-label and output-name collision rejection,
+component label round trips, block-model point-data rejection, and selected
+failure paths.
 Surface export tests reject unreadable geometry while retaining
 degenerate cells in otherwise valid persisted meshes. Observation names shared
 with bookkeeping fields are checked across full and selective reads and export.

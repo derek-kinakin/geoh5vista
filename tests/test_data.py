@@ -79,6 +79,37 @@ def test_text_preflight_does_not_modify_existing_entity(tmp_path, grid):
         assert not target.get_data("labels")
 
 
+@pytest.mark.parametrize("grid", [False, True])
+def test_existing_channel_name_collision_does_not_add_earlier_channels(tmp_path, grid):
+    with Workspace.create(tmp_path / "existing.geoh5") as ws:
+        if grid:
+            target = BlockModel.create(
+                ws, u_cell_delimiters=np.arange(3.0),
+                v_cell_delimiters=np.arange(3.0), z_cell_delimiters=np.arange(3.0),
+            )
+            mesh = pyvista.ImageData(dimensions=(3, 3, 3))
+            arrays, convert, count, association = (
+                mesh.cell_data, add_grid_data_to_geoh5, mesh.n_cells, "CELL"
+            )
+        else:
+            target = Points.create(ws, vertices=VERTICES)
+            mesh = pyvista.PointSet(VERTICES)
+            arrays, convert, count, association = (
+                mesh.point_data, add_data_to_geoh5, mesh.n_points, "VERTEX"
+            )
+        original = np.full(count, 7.)
+        target.add_data({"vector_0": {"association": association, "values": original}})
+        arrays["good"] = np.ones(count)
+        arrays["vector"] = np.ones((count, 2))
+
+        with pytest.raises(ValueError, match=r"vector_0.*already exists"):
+            convert(target, mesh)
+
+        assert not target.get_data("good")
+        np.testing.assert_array_equal(target.get_data("vector_0")[0].values, original)
+        assert not target.get_data("vector_1")
+
+
 def test_curve_import_preserves_association_when_point_and_cell_counts_match(tmp_path: Path):
     source = tmp_path / "loop.geoh5"
     with Workspace.create(source) as ws:

@@ -252,9 +252,14 @@ channels with an `Unknown` entry at code 0. Labels within each component must
 be unique ignoring case and must not differ only by case from `Unknown`;
 otherwise export raises `ValueError` rather than silently changing labels.
 The public `create_value_map` helper applies this rule to its single combined
-map. Referenced output names that would collide with another output channel
-(including split components) are rejected rather than silently renamed.
-Batch writes preflight referenced metadata before opening the workspace but are
+map. Export rejects duplicate channel names within the same association,
+including split components, rather than silently renaming channels. When
+ordinary point and cell arrays share a name, geoh5py renames the cell channel;
+this existing behavior also applies to split components. Ordinary channel names
+that differ only by case remain distinct; collisions involving referenced
+output names are checked ignoring case. The direct data-transfer helpers also
+reject names already present on their target entity. Batch writes preflight
+channel names and referenced metadata before opening the workspace but are
 not transactional: other errors can occur after earlier objects are written.
 
 Geoh5 Entity Metadata Support

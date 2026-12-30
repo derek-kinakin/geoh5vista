@@ -516,6 +516,88 @@ def test_text_components_roundtrip_with_case_differences_between_components(
     np.testing.assert_array_equal(arrays["labels_1_names"], values[:, 1])
 
 
+@pytest.mark.parametrize(
+    "kind", ["points", "curve", "surface", "grid2d", "blockmodel", "structured"]
+)
+def test_split_component_name_collision_fails_before_batch_writes(tmp_path: Path, kind: str):
+    mesh = _roundtrip_mesh(kind)
+    association = "point_data" if kind in ("points", "curve", "surface") else "cell_data"
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    arrays = getattr(mesh, association)
+    arrays["vector"] = np.ones((count, 2))
+    arrays["vector_0"] = np.arange(count, dtype=float)
+    path = tmp_path / "out.geoh5"
+
+    with pytest.raises(ValueError, match=r"vector_0.*collides"):
+        write_geoh5(mesh, path, entity_name="invalid")
+
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("kind", ["curve", "surface"])
+def test_shared_name_across_associations_preserves_existing_export_behavior(
+    tmp_path: Path, kind: str,
+):
+    mesh = _roundtrip_mesh(kind)
+    mesh.point_data["sample"] = np.arange(mesh.n_points)
+    mesh.cell_data["sample"] = np.arange(mesh.n_cells)
+    path = tmp_path / "out.geoh5"
+    write_geoh5(mesh, path, entity_name="model")
+    restored = read_geoh5(path)["model"]
+    np.testing.assert_array_equal(restored.point_data["sample"], mesh.point_data["sample"])
+    np.testing.assert_array_equal(restored.cell_data["sample(1)"], mesh.cell_data["sample"])
+
+
+def test_generated_cross_association_name_does_not_consume_another_channel(tmp_path: Path):
+    mesh = _roundtrip_mesh("curve")
+    mesh.point_data["sample"] = np.arange(mesh.n_points)
+    mesh.cell_data["sample"] = np.arange(mesh.n_cells)
+    mesh.cell_data["sample(1)"] = np.arange(mesh.n_cells) + 10
+    path = tmp_path / "out.geoh5"
+
+    with pytest.raises(ValueError, match=r"sample\(1\).*collides"):
+        write_geoh5(mesh, path)
+
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("kind", ["curve", "surface"])
+def test_distinct_case_ordinary_channel_names_remain_distinct(tmp_path: Path, kind: str):
+    mesh = _roundtrip_mesh(kind)
+    mesh.point_data["Rock"] = np.arange(mesh.n_points)
+    mesh.cell_data["rock"] = np.arange(mesh.n_cells)
+    path = tmp_path / "out.geoh5"
+    write_geoh5(mesh, path, entity_name="model")
+    restored = read_geoh5(path)["model"]
+    np.testing.assert_array_equal(restored.point_data["Rock"], mesh.point_data["Rock"])
+    np.testing.assert_array_equal(restored.cell_data["rock"], mesh.cell_data["rock"])
+
+
+@pytest.mark.parametrize("kind", ["points", "grid2d", "blockmodel"])
+def test_native_colour_does_not_collide_with_component_suffix_name(tmp_path: Path, kind: str):
+    mesh = _roundtrip_mesh(kind)
+    association = "point_data" if kind == "points" else "cell_data"
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    arrays = getattr(mesh, association)
+    arrays["colour"] = np.ones((count, 3), dtype=np.uint8)
+    arrays["colour_x"] = np.arange(count, dtype=np.int32)
+    path = tmp_path / "out.geoh5"
+    write_geoh5(mesh, path, entity_name="model")
+    restored = getattr(read_geoh5(path)["model"], association)
+    np.testing.assert_array_equal(restored["colour"][:, :3], arrays["colour"])
+    np.testing.assert_array_equal(restored["colour_x"], arrays["colour_x"])
+
+
+def test_surface_colour_components_are_checked_for_collisions(tmp_path: Path):
+    mesh = _roundtrip_mesh("surface")
+    mesh.point_data["colour"] = np.ones((mesh.n_points, 3), dtype=np.uint8)
+    mesh.point_data["colour_x"] = np.arange(mesh.n_points)
+    path = tmp_path / "out.geoh5"
+    with pytest.raises(ValueError, match=r"colour_x.*collides"):
+        write_geoh5(mesh, path)
+    assert not path.exists()
+
+
 def test_export_rejects_case_collision_in_one_text_component(tmp_path: Path):
     mesh = _roundtrip_mesh("points")
     mesh.point_data["labels"] = np.array([["ok", "A"], ["ok", "a"]] * 2)

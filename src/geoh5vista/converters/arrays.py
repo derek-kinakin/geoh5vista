@@ -19,6 +19,7 @@ from geoh5py.objects.block_model import BlockModel
 from geoh5py.objects.drillhole import Drillhole
 from geoh5py.objects.object_base import ObjectBase
 from geoh5py.objects.surface import Surface
+from geoh5py.shared.utils import find_unique_name
 
 from .metadata import _read_user_dict, _unique_name
 from .registry import _DATASKIP
@@ -357,7 +358,9 @@ def _referenced_metadata(data: pyvista.DataSet, *, cell_only: bool = False) -> d
 
 
 def _referenced_grid_metadata(data: pyvista.DataSet) -> dict:
-    return _referenced_metadata(data, cell_only=True)
+    entries = _referenced_metadata(data, cell_only=True)
+    _validate_output_names(data, entries, cell_only=True)
+    return entries
 
 
 def get_vtk_array_association(data: pyvista.DataSet, name: str) -> str | None:
@@ -606,8 +609,8 @@ def add_data_to_geoh5(
     ------
     ValueError
         If an ordinary integer array contains values outside the signed
-        32-bit geoh5 range, or text labels collide case-insensitively.
-        Referenced codes use their separate unsigned range.
+        32-bit geoh5 range, text labels collide case-insensitively, or output
+        channel names collide. Referenced codes use their separate unsigned range.
 
     """
     if _referenced is None:
@@ -615,9 +618,9 @@ def add_data_to_geoh5(
         _validate_export_arrays(data, referenced)
     else:
         referenced = _referenced
-    for entry in referenced.values():
-        if output.get_data(entry["name"]):
-            raise ValueError(f"Referenced output name {entry['name']!r} already exists.")
+    _validate_existing_output_names(
+        output, data, referenced, surface=isinstance(output, Surface),
+    )
     labels = {
         (entry["vtk_association"], entry["labels_array"])
         for entry in referenced.values() if "labels_array" in entry
@@ -644,16 +647,23 @@ def add_data_to_geoh5(
 
 
 def _ordinary_referenced_metadata(data: pyvista.DataSet, *, surface: bool = False) -> dict:
-    """Validate referenced entries and native output names before writing."""
+    """Validate referenced entries and all native output names before writing."""
     entries = _referenced_metadata(data)
-    if not entries:
-        return entries
+    _validate_output_names(data, entries, surface=surface)
+    return entries
+
+
+def _output_array_names(
+    data: pyvista.DataSet, entries: dict, *, cell_only: bool = False, surface: bool = False,
+) -> Iterator[tuple[str, bool, str]]:
     labels = {
         (entry["vtk_association"], entry["labels_array"])
         for entry in entries.values() if "labels_array" in entry
     }
-    names = {}
-    for association, arrays in (("point", data.point_data), ("cell", data.cell_data)):
+    associations = (("cell", data.cell_data),)
+    if not cell_only:
+        associations = (("point", data.point_data), *associations)
+    for association, arrays in associations:
         for name in arrays:
             if (association, name) in labels:
                 continue
@@ -661,17 +671,51 @@ def _ordinary_referenced_metadata(data: pyvista.DataSet, *, surface: bool = Fals
             is_ref = entry is not None and entry["vtk_association"] == association
             values = np.asarray(arrays[name])
             if is_ref:
-                output_names = [entry["name"]]
+                output_names = [name if cell_only else entry["name"]]
             elif not surface and _is_colour_array(values):
                 output_names = [name]
             else:
                 output_names = [component for component, _ in _split_components(name, values)]
             for output_name in output_names:
-                key = output_name.casefold()
-                if key in names and (is_ref or names[key]):
-                    raise ValueError(f"Referenced output name {output_name!r} collides with data.")
-                names[key] = is_ref
-    return entries
+                yield output_name, is_ref, association
+
+
+def _validate_output_names(
+    data: pyvista.DataSet, entries: dict, *, cell_only: bool = False, surface: bool = False,
+) -> None:
+    exact_names: set[tuple[str, str]] = set()
+    referenced_names: set[str] = set()
+    folded_names: set[str] = set()
+    names = list(_output_array_names(data, entries, cell_only=cell_only, surface=surface))
+    requested_names = {name for name, _, _ in names}
+    written_names: set[str] = set()
+    for name, is_ref, association in names:
+        folded = name.casefold()
+        if (association, name) in exact_names or folded in referenced_names or (
+            is_ref and folded in folded_names
+        ):
+            raise ValueError(f"Output name {name!r} collides with data.")
+        if name in written_names:
+            generated_name = find_unique_name(name, list(written_names))
+            if generated_name in requested_names:
+                raise ValueError(f"Output name {generated_name!r} collides with renamed data.")
+            written_names.add(generated_name)
+        else:
+            written_names.add(name)
+        exact_names.add((association, name))
+        folded_names.add(folded)
+        if is_ref:
+            referenced_names.add(folded)
+
+
+def _validate_existing_output_names(
+    output: ObjectBase, data: pyvista.DataSet, entries: dict, *,
+    cell_only: bool = False, surface: bool = False,
+) -> None:
+    existing = {child.name for child in output.children if isinstance(child, Data)}
+    for name, _, _ in _output_array_names(data, entries, cell_only=cell_only, surface=surface):
+        if name in existing:
+            raise ValueError(f"Output name {name!r} already exists.")
 
 
 def add_grid_data_to_geoh5(
@@ -694,8 +738,8 @@ def add_grid_data_to_geoh5(
     ------
     ValueError
         If an ordinary integer cell array contains values outside the signed
-        32-bit geoh5 range, text labels collide case-insensitively, or point
-        data is present. Referenced codes use their separate unsigned range.
+        32-bit geoh5 range, text labels or output channel names collide, or
+        point data is present. Referenced codes use their separate unsigned range.
 
     """
     if data.point_data:
@@ -708,6 +752,7 @@ def add_grid_data_to_geoh5(
         _validate_export_arrays(data, referenced, cell_only=True)
     else:
         referenced = _referenced
+    _validate_existing_output_names(output, data, referenced, cell_only=True)
     derived_labels = {
         entry["labels_array"] for entry in referenced.values() if "labels_array" in entry
     }

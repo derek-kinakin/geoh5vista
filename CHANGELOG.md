@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject same-association output name collisions and existing target channel
+  names rather than silently renaming observations.
 - Avoid accumulating generated Curve `Line Index` channels on repeated
   round trips while preserving source-authored and edited arrays.
 - Reject case-insensitive text-label collisions on export instead of silently
