@@ -6,6 +6,7 @@ from typing import Final
 
 import numpy as np
 import pyvista
+from geoh5py.data import Colour
 from geoh5py.data.boolean_data import BooleanData
 from geoh5py.data.float_data import FloatData
 from geoh5py.data.integer_data import IntegerData
@@ -36,7 +37,8 @@ def add_data_to_vtk(output: pyvista.DataSet, entity: ObjectBase) -> pyvista.Data
 
     Data is added as point or cell arrays. Boolean channels are imported as
     boolean arrays. Other ``ReferencedData`` also gets a companion array
-    with the string representation of the values.
+    with the string representation of the values. Native colour channels
+    are imported as four-component unsigned 8-bit RGBA arrays.
 
     Parameters
     ----------
@@ -60,28 +62,30 @@ def add_data_to_vtk(output: pyvista.DataSet, entity: ObjectBase) -> pyvista.Data
             data = data_obj_list[0]
             if data.values is None:
                 continue
-            if isinstance(data, BooleanData):
-                values = np.asarray(data.values, dtype=bool)
-                if data.association.name == "VERTEX":
-                    output.point_data[f] = values
-                elif data.association.name == "CELL":
-                    output.cell_data[f] = values
-                else:
-                    output[f] = values
-                continue
-            if isinstance(data, ReferencedData):
-                data_value_map = data.value_map
-                output[f] = data.values
-                if data_value_map is not None:
-                    output[f"{f}_names"] = data_value_map.map_values(output[f])
-            elif isinstance(data, (FloatData, IntegerData)):
-                output[f] = data.values
+            if data.association.name == "VERTEX":
+                arrays = output.point_data
+            elif data.association.name == "CELL":
+                arrays = output.cell_data
             else:
-                pass
-        else:
-            pass
+                arrays = output
+            if isinstance(data, Colour):
+                arrays[f] = _colour_to_array(data.values)
+            elif isinstance(data, BooleanData):
+                arrays[f] = np.asarray(data.values, dtype=bool)
+            elif isinstance(data, ReferencedData):
+                data_value_map = data.value_map
+                arrays[f] = data.values
+                if data_value_map is not None:
+                    arrays[f"{f}_names"] = data_value_map.map_values(data.values)
+            elif isinstance(data, (FloatData, IntegerData)):
+                arrays[f] = data.values
 
     return output
+
+
+def _colour_to_array(values: np.ndarray) -> np.ndarray:
+    """Convert geoh5py's structured RGBA values to a VTK-compatible array."""
+    return np.column_stack([values[band] for band in ("r", "g", "b", "a")])
 
 
 def add_drillhole_interval_data_to_vtk(
@@ -173,15 +177,17 @@ def add_data_to_vtk_grid(
 
         values_vtk = values_3d.flatten(order="F")
 
-        if isinstance(data, BooleanData):
+        if isinstance(data, Colour):
+            output.cell_data[f] = _colour_to_array(values_vtk)
+        elif isinstance(data, BooleanData):
             output.cell_data[f] = np.asarray(values_vtk, dtype=bool)
         elif isinstance(data, ReferencedData):
             data_value_map = data.value_map
-            output[f] = values_vtk
+            output.cell_data[f] = values_vtk
             if data_value_map is not None:
-                output[f"{f}_names"] = data_value_map.map_values(output.cell_data[f])
+                output.cell_data[f"{f}_names"] = data_value_map.map_values(values_vtk)
         else:
-            output[f] = values_vtk
+            output.cell_data[f] = values_vtk
 
     return output
 

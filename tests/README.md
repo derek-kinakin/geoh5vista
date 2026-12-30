@@ -27,6 +27,28 @@ Conversion (`geoh5vista.converters`):
 - `test_boolean_conversion.py` - Boolean channel import and integer export across entity types
 - `test_wrapper.py` - Dispatch (`converters.dispatch`) and workspace read/write (`io.readers`, `io.writers`)
 
+### Persisted conversion coverage
+
+| Entity | Public geoh5 persistence evidence | Further focused evidence |
+| --- | --- | --- |
+| Points | Both directions, numeric data, NaNs, RGB/RGBA, display metadata | `test_points.py`, `test_boolean_conversion.py` |
+| Curve | Both directions, point/cell data, NaNs, RGB/RGBA, display metadata | `test_curve.py`, `test_data.py`, `test_boolean_conversion.py` |
+| Surface | Both directions, point/cell data, NaNs, display metadata | `test_surface.py`, `test_boolean_conversion.py`; RGB is split |
+| Grid2D | Both directions, cell data, NaNs, RGB/RGBA, display metadata | `test_grid2d.py`, `test_boolean_conversion.py` |
+| Block model | Both directions for ImageData and StructuredGrid, cell data, NaNs, RGB/RGBA, display metadata | `test_blockmodel.py`, `test_boolean_conversion.py` |
+| Workspace / MultiBlock | Multiple and nested inputs, duplicate names and append behavior | `test_wrapper.py`, `test_hierarchy.py` |
+| Drillholes | Geoh5 read only; VTM composite persistence | `test_drillholes.py`, `test_selective.py` |
+| Slicer / Label | Geoh5 read only | `test_slicer.py`, `test_label.py`, `test_selective.py` |
+
+The bidirectional cases in `test_wrapper.py` reopen the output and exercise
+both full and selective reads. Native fixtures independently check geometry
+and data after export. Additional parameterized tests cover rotations, signed
+spacing, coordinate precision, Boolean conversion, and selected failure paths.
+This is not exhaustive evidence for all geoh5 data types, metadata, or
+producer versions. The [conversion reference](../docs/conversion-reference.md)
+records intentional losses and unsupported directions. The CI fixtures are
+synthetic; `assets/` is not available in a fresh checkout.
+
 ## Running Tests
 
 From the repository root, run tests with:

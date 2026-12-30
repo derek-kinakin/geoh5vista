@@ -204,5 +204,5 @@ def vtk_to_grid2d(
         vtk=vtk, workspace=workspace, name=name, compression=compression,
     )
     grid2d = add_data_to_geoh5(grid2d, vtk, compression=compression)
-    grid2d = restore_entity_metadata(grid2d, vtk)
+    grid2d = restore_entity_metadata(grid2d, vtk, name=grid2d.name if name is not None else None)
     return grid2d

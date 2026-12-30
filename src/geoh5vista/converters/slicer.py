@@ -53,8 +53,7 @@ def _extract_slicer_position_orientation_from_element(
 
         return position_values, orientation_values
 
-    except Exception as e:
-        print(f"Error extracting from Element object: {e}")
+    except ValueError:
         return None, None
 
 

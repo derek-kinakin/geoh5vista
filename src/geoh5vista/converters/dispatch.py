@@ -37,8 +37,8 @@ def geoh5wrap(
     """Wrap a geoh5py data object as a PyVista data object.
 
     This is the primary function that an end user will harness. It takes
-    any supported geoh5py object and returns the corresponding PyVista
-    object with all data transferred.
+    any supported geoh5py object and returns its PyVista representation with
+    supported data transferred. See the conversion reference for limitations.
 
     Parameters
     ----------
@@ -127,6 +127,15 @@ def vtkwrap(
         *,
         compression: int = DEFAULT_COMPRESSION,
 ) -> ObjectBase | None:
+    """Convert a supported PyVista dataset to a geoh5 entity.
+
+    The entity is added to ``workspace_path``, which may be an open workspace
+    or a path. Mixed-cell datasets export only cells of the first cell's type.
+    ``None`` is returned unchanged. Drillhole composites are not supported.
+
+    Unsupported dataset and cell types raise ``RuntimeError``; errors from the
+    selected converter propagate to the caller.
+    """
     if data is None:
         return None
     if isinstance(data, pyvista.MultiBlock) or (
@@ -151,9 +160,10 @@ def vtkwrap(
                 )
         key = f"{data.__class__.__name__}_{cell_type.name}"
     try:
-        return VTKWRAPPERS[key](data, workspace_path, name=name, compression=compression)
+        converter = VTKWRAPPERS[key]
     except KeyError:
         raise RuntimeError(f"Data of type ({key}) is not currently supported.") from None
+    return converter(data, workspace_path, name=name, compression=compression)
 
 
 VTKWRAPPERS = {

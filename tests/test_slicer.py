@@ -44,11 +44,22 @@ def test_slicer_to_vtk_plane(monkeypatch):
         "<Position>{1, 2, 3}</Position><Orientation>{1, invalid, 0}</Orientation>",
     ],
 )
-def test_slicer_to_vtk_plane_rejects_missing_or_malformed_values(values):
+def test_slicer_to_vtk_plane_rejects_missing_or_malformed_values(values, capsys):
     slicer = _slicer(f"<Parameters>{values}</Parameters>")
 
     with pytest.raises(
         ValueError,
         match=r"^Failed to extract slicer position and orientation from Visual Parameters\.$",
     ):
+        slicer_module.slicer_to_vtk_plane(slicer)
+    assert capsys.readouterr().out == ""
+
+
+def test_slicer_unexpected_xml_error_propagates():
+    element = Mock()
+    element.find.side_effect = RuntimeError("XML backend failed")
+    slicer = SimpleNamespace(
+        get_data=Mock(return_value=[SimpleNamespace(xml=element)])
+    )
+    with pytest.raises(RuntimeError, match="XML backend failed"):
         slicer_module.slicer_to_vtk_plane(slicer)

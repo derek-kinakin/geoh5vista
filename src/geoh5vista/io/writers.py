@@ -50,14 +50,20 @@ def write_geoh5(
     *,
     compression: int = DEFAULT_COMPRESSION,
 ) -> None:
-    """Write PyVista objects without reducing input coordinate precision.
+    """Add supported PyVista datasets to a new or existing geoh5 workspace.
 
     Float32 coordinates retain their existing values; lost precision cannot be
     recovered by writing them as float64. For mixed-cell datasets, only cells
     matching the first cell's type are exported.
 
+    ``data`` may be a dataset, a list, or a MultiBlock; nested MultiBlocks are
+    flattened. ``entity_name`` overrides dataset names when supplied.
+    Drillhole composites cannot be exported.
+
     ``compression`` is the gzip level for new geometry and data, from 0 (none)
     to 9. Higher levels write more slowly and can give smaller files.
+    Conversion failures propagate, and entities written earlier in the same
+    call may already have been added to the workspace.
     """
     if type(compression) is not int or not 0 <= compression <= 9:
         raise ValueError("compression must be an integer from 0 to 9.")

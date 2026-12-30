@@ -132,12 +132,9 @@ def _load_concatenator(
     handle: h5py.Group,
 ) -> dict[UUID, ObjectBase]:
     """Populate public caches with compact slices, never file-wide payloads."""
-    metadata = {"Attributes": concatenated_records(handle, group.workspace.version)}
-    if not isinstance(metadata, dict) or not isinstance(metadata.get("Attributes"), list):
-        raise ValueError(f"Concatenator {group.uid}: missing attribute records.")  # noqa: TRY004
     records = {}
-    for record in metadata["Attributes"]:
-        if not isinstance(record, dict) or "ID" not in record:
+    for record in concatenated_records(handle, group.workspace.version):
+        if "ID" not in record:
             raise ValueError(f"Concatenator {group.uid}: invalid attribute record.")
         uid = _uuid(record["ID"])
         if uid in records:

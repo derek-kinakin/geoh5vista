@@ -76,6 +76,27 @@ these modules must preserve, including native hierarchy, visibility, array
 associations, and entity-specific geometry. Native hierarchy and visualization
 nesting are distinct; drillhole components are generated representations.
 
+### Data flow and review boundaries
+
+- Full reads discover membership through `io.hierarchy`, then load the source
+  with geoh5py and dispatch supported entities. Selective reads use the same
+  hierarchy but reconstruct selected entities in an owned in-memory workspace.
+  Their common converters determine the resulting PyVista representation.
+- The lightweight read registry and the VTK write dispatch table are separate.
+  A new converter requires both registration and direction-specific tests;
+  discovery support alone does not establish write support.
+- Arrays and display metadata pass through shared helpers; entity converters
+  own geometry and ordering. Grid cell ordering and point/cell associations
+  must be tested independently of array values.
+- Writes add entities one at a time and are not transactional. A failed
+  conversion can leave earlier entities in the output; do not assume that a
+  failed call rolls back. Mixed-cell exports intentionally keep only the first
+  cell type. Both limitations require particular care in calling applications.
+
+The [test guide](../tests/README.md#persisted-conversion-coverage) maps entity
+types to current persisted and focused test evidence. Synthetic tests do not
+replace checks against representative files from supported producers.
+
 ### Removed module paths
 
 The top-level modules below were deprecated in 0.15 and removed in 0.16. Their

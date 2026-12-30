@@ -95,7 +95,7 @@ def restore_entity_metadata(
 
     Raises
     ------
-    ValueError
+    TypeError
         If the metadata schema or a supported display value is invalid.
     """
     if "geoh5" not in data.user_dict:

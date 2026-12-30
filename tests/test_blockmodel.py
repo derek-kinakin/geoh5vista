@@ -187,7 +187,7 @@ def test_variable_spacing_structured_geometry_data_and_roundtrip(
             exported.centroids, model_centroids[exported_ids], rtol=0, atol=1e-8
         )
     with Workspace(export_path) as ws:
-        restored = blockmodel_to_vtk(ws.get_entity("variable")[0])
+        restored = blockmodel_to_vtk(ws.get_entity("exported")[0])
         assert isinstance(restored, pyvista.StructuredGrid)
         np.testing.assert_allclose(
             restored.points, mesh.points, rtol=0, atol=1e-8
@@ -388,7 +388,7 @@ def test_blockmodel_centers_match_geoh5py(
                 )
                 exported_centroids = exported.centroids.copy()
             with Workspace(export_path) as export_ws:
-                exported = export_ws.get_entity("geometry")[0]
+                exported = export_ws.get_entity("exported")[0]
                 np.testing.assert_allclose(
                     exported.centroids, exported_centroids, rtol=0, atol=1e-8
                 )

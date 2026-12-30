@@ -10,7 +10,12 @@ import pyvista
 __all__ = ("read_drillholes", "save_drillholes")
 
 def save_drillholes(data: pyvista.MultiBlock, filename: str | Path) -> None:
-    """Save a composite as VTM, preserving nested container metadata."""
+    """Save a drillhole composite as VTM without modifying the input.
+
+    Nested container metadata and Boolean array types are preserved in
+    reserved registries. The filename must end in ``.vtm``. Reserved registry
+    keys and unsupported nested field data raise ``ValueError``.
+    """
     if not isinstance(data, pyvista.MultiBlock):
         raise TypeError("Expected a MultiBlock drillhole composite.")
     if Path(filename).suffix.lower() != ".vtm":
@@ -59,7 +64,12 @@ def _retain_wrappers(data: pyvista.MultiBlock) -> None:
 
 
 def read_drillholes(filename: str | Path) -> pyvista.MultiBlock:
-    """Read a VTM saved by :func:`save_drillholes` and restore container metadata."""
+    """Read a VTM saved by :func:`save_drillholes`.
+
+    Restore nested container metadata and Boolean array types. Invalid or
+    missing metadata registries raise ``ValueError``; a non-MultiBlock file
+    raises ``TypeError``.
+    """
     data = pyvista.read(filename)
     if not isinstance(data, pyvista.MultiBlock):
         raise TypeError("Expected a MultiBlock drillhole file.")

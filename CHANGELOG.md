@@ -1,5 +1,19 @@
 # Release notes
 
+## Unreleased
+
+- `read_geoh5` now accepts only `r` and `r+` modes; creating or truncating
+  modes are rejected before opening the source. Previously `mode="w"` could
+  overwrite the input workspace.
+- Preserve vertex and cell associations when importing arrays on objects with
+  equal numbers of points and cells; Curve `Line Index` is cell data.
+- Honor explicit export names over imported display names for all supported
+  writable entity types.
+- Propagate errors raised inside a selected VTK-to-geoh5 converter instead of
+  reporting its `KeyError` as an unsupported dataset type.
+- Import native colour channels as RGBA arrays, preserving colours written by
+  supported exporters. RGB inputs acquire an opaque alpha component.
+
 ## 0.17.3 - 2026-12-29
 
 - Faster conversion of text arrays to referenced data when writing geoh5 files.

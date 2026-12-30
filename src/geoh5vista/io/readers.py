@@ -51,8 +51,9 @@ def read_geoh5(
         If ``True``, filter by each entity's stored Visible checkbox, not
         per-view or inherited visibility. Missing attributes default to visible.
         Existing drillhole group selection/nesting is preserved. Default is ``False``.
-    mode : str, optional
-        The mode ("r+","r","w", etc.) in which to open the workspace. Default is ``"r"``.
+    mode : {"r", "r+"}, optional
+        Open an existing workspace read-only or read-write. Default is ``"r"``.
+        File-creating or truncating modes are not accepted.
     drillhole_representation : {"composite", "merged"}, optional
         Preserve individual holes and sampling tables by default. ``merged``
         requests a line visualization and rejects incompatible tables.
@@ -63,7 +64,14 @@ def read_geoh5(
     -------
     pyvista.MultiBlock
         A MultiBlock object containing the converted entities.
+
+    Raises
+    ------
+    ValueError
+        If the mode or drillhole representation is unsupported.
     """
+    if mode not in ("r", "r+"):
+        raise ValueError("mode must be 'r' or 'r+'; creating modes are not supported.")
     if drillhole_representation not in ("composite", "merged"):
         raise ValueError("drillhole_representation must be 'composite' or 'merged'.")
     if not Path(workspace_path).exists():

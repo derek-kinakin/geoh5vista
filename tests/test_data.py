@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import pyvista
+from geoh5py.objects.curve import Curve
 from geoh5py.objects.points import Points
 from geoh5py.workspace import Workspace
 
@@ -18,8 +19,48 @@ from geoh5vista.converters.metadata import (
     add_entity_metadata,
     restore_entity_metadata,
 )
+from geoh5vista.io.readers import read_geoh5
+from geoh5vista.io.writers import write_geoh5
 
 VERTICES = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], dtype=float)
+
+
+def test_curve_import_preserves_association_when_point_and_cell_counts_match(tmp_path: Path):
+    source = tmp_path / "loop.geoh5"
+    with Workspace.create(source) as ws:
+        curve = Curve.create(
+            ws, name="loop", vertices=np.array([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]]),
+            cells=np.array([[0, 1], [1, 2], [2, 0]]),
+        )
+        curve.add_data({
+            "vertex": {"association": "VERTEX", "values": np.array([1., 2., 3.])},
+            "cell": {"association": "CELL", "values": np.array([4., 5., 6.])},
+            "rock": {
+                "association": "CELL", "type": "REFERENCED",
+                "values": np.array([1, 2, 1], dtype=np.uint32),
+                "value_map": {0: "Unknown", 1: "A", 2: "B"},
+            },
+        })
+    mesh = read_geoh5(source, mode="r")["loop"]
+    np.testing.assert_array_equal(mesh.point_data["vertex"], [1., 2., 3.])
+    np.testing.assert_array_equal(mesh.cell_data["cell"], [4., 5., 6.])
+    np.testing.assert_array_equal(mesh.cell_data["rock"], [1, 2, 1])
+    np.testing.assert_array_equal(mesh.cell_data["rock_names"], ["A", "B", "A"])
+    assert "Line Index" in mesh.cell_data
+    assert "cell" not in mesh.point_data
+    assert "rock" not in mesh.point_data
+    destination = tmp_path / "export.geoh5"
+    write_geoh5(mesh, destination)
+    with Workspace(destination, mode="r") as ws:
+        restored = ws.get_entity("loop")[0]
+        for name, association, values in (
+            ("vertex", "VERTEX", [1., 2., 3.]),
+            ("cell", "CELL", [4., 5., 6.]),
+            ("rock", "CELL", [1, 2, 1]),
+        ):
+            channel = restored.get_data(name)[0]
+            assert channel.association.name == association
+            np.testing.assert_array_equal(channel.values, values)
 
 
 def test_get_vtk_array_association():

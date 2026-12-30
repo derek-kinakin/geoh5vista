@@ -439,5 +439,7 @@ def vtk_to_blockmodel(
     blockmodel = add_grid_data_to_geoh5(
         blockmodel, vtk, compression=compression,
     )
-    blockmodel = restore_entity_metadata(blockmodel, vtk)
+    blockmodel = restore_entity_metadata(
+        blockmodel, vtk, name=blockmodel.name if name is not None else None,
+    )
     return blockmodel

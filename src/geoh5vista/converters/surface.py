@@ -71,8 +71,7 @@ def surface_geom_to_vtk(trisurf: Surface) -> pyvista.PolyData:
 def surface_to_vtk(trisurf: Surface) -> pyvista.DataSet:
     """Convert a ``geoh5py.objects.surface.Surface`` to a ``pyvista.PolyData`` object.
 
-    This function converts the surface geometry and transfers all associated
-    data.
+    This function converts the geometry and transfers supported associated data.
 
     Parameters
     ----------
@@ -138,9 +137,8 @@ def vtk_to_surface(
 ) -> ObjectBase:
     """Convert a ``pyvista.PolyData`` object to a ``geoh5py.objects.surface.Surface`` object.
 
-    This is a wrapper for ``vtk_geom_to_surface`` and is intended to be the
-    main entry point for this conversion. In the future, it will also handle
-    transferring data from the VTK object to the geoh5py object.
+    This calls ``vtk_geom_to_surface`` and transfers supported arrays and
+    display metadata to the created entity.
 
     Parameters
     ----------
@@ -161,5 +159,7 @@ def vtk_to_surface(
         vtk=vtk, workspace=workspace, name=name, compression=compression,
     )
     surface = add_data_to_geoh5(surface, vtk, compression=compression)
-    surface = restore_entity_metadata(surface, vtk)
+    surface = restore_entity_metadata(
+        surface, vtk, name=surface.name if name is not None else None,
+    )
     return surface

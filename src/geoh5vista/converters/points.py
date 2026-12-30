@@ -40,8 +40,7 @@ def points_geom_to_vtk(pts: Points) -> pyvista.PointSet:
 def points_to_vtk(pts: Points) -> pyvista.PointSet:
     """Convert a ``geoh5py.objects.points.Points`` object to a ``pyvista.PointSet``.
 
-    This function converts the points geometry and transfers all associated
-    data.
+    This function converts the geometry and transfers supported associated data.
 
     Parameters
     ----------
@@ -97,9 +96,8 @@ def vtk_to_points(
 ) -> Points:
     """Convert a ``pyvista.PointSet`` object to a ``geoh5py.objects.points.Points`` object.
 
-    This is a wrapper for ``vtk_geom_to_points`` and is intended to be the
-    main entry point for this conversion. In the future, it will also handle
-    transferring data from the VTK object to the geoh5py object.
+    This calls ``vtk_geom_to_points`` and transfers supported arrays and
+    display metadata to the created entity.
 
     Parameters
     ----------
@@ -120,5 +118,5 @@ def vtk_to_points(
         vtk=vtk, workspace=workspace, name=name, compression=compression,
     )
     points = add_data_to_geoh5(points, vtk, compression=compression)
-    points = restore_entity_metadata(points, vtk)
+    points = restore_entity_metadata(points, vtk, name=points.name if name is not None else None)
     return points

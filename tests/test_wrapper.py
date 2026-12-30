@@ -8,12 +8,14 @@ import pytest
 import pyvista
 from geoh5py.objects.block_model import BlockModel
 from geoh5py.objects.curve import Curve
+from geoh5py.objects.grid2d import Grid2D
 from geoh5py.objects.points import Points
 from geoh5py.objects.surface import Surface
 from geoh5py.workspace import Workspace
 
-from geoh5vista.converters.dispatch import vtkwrap
+from geoh5vista.converters.dispatch import VTKWRAPPERS, vtkwrap
 from geoh5vista.io.readers import read_geoh5
+from geoh5vista.io.selective import read_geoh5_entities
 from geoh5vista.io.writers import write_geoh5
 
 VERTICES = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], dtype=float)
@@ -42,6 +44,229 @@ def _assert_mesh_unchanged(mesh, original):
             np.testing.assert_array_equal(actual[name], expected[name])
     assert mesh.user_dict == original.user_dict
     assert mesh.active_scalars_info == original.active_scalars_info
+
+
+def _roundtrip_mesh(kind: str) -> pyvista.DataSet:
+    if kind == "points":
+        return pyvista.PointSet(UTM_VERTICES[:4].copy())
+    if kind == "curve":
+        return pyvista.PolyData(
+            UTM_VERTICES[:4].copy(), lines=[2, 0, 1, 2, 1, 2, 2, 2, 3],
+        )
+    if kind == "surface":
+        return pyvista.PolyData(
+            UTM_VERTICES[:4].copy(), faces=[3, 0, 1, 2, 3, 0, 2, 3],
+        )
+    if kind == "grid2d":
+        return pyvista.ImageData(
+            dimensions=(3, 4, 1), origin=(1234., 5678., 90.), spacing=(2., 3., 1.),
+        )
+    if kind == "blockmodel":
+        return pyvista.ImageData(
+            dimensions=(3, 4, 3), origin=(1234., 5678., 90.), spacing=(2., 3., 4.),
+        )
+    if kind == "structured":
+        return pyvista.RectilinearGrid(
+            np.array([0., 1., 3.]), np.array([0., 2., 5., 9.]), np.array([0., 1., 4.]),
+        ).cast_to_structured_grid().rotate_z(30, inplace=False)
+    raise ValueError(f"Unknown round-trip mesh: {kind}")
+
+
+@pytest.mark.parametrize(
+    "kind", ["points", "curve", "surface", "grid2d", "blockmodel", "structured"]
+)
+def test_public_persisted_roundtrips_with_explicit_name(tmp_path: Path, kind):
+    mesh = _roundtrip_mesh(kind)
+    if kind in ("points", "curve", "surface"):
+        mesh.point_data["sample"] = np.arange(mesh.n_points, dtype=float) + 0.25
+    if kind != "points":
+        mesh.cell_data["grade"] = np.arange(mesh.n_cells, dtype=float) + 10.5
+    mesh.user_dict["geoh5"] = {
+        "schema_version": 1,
+        "display": {"name": "original", "visible": False, "colour": [12, 34, 56]},
+    }
+
+    source = tmp_path / "source.geoh5"
+    write_geoh5(mesh, source, entity_name="renamed")
+    loaded = read_geoh5(source, mode="r")["renamed"]
+    uid = loaded.user_dict["geoh5"]["source"]["uid"]
+    selected = read_geoh5_entities(source, uid)[0]
+    destination = tmp_path / "destination.geoh5"
+    write_geoh5(loaded, destination, entity_name="copied")
+    restored = read_geoh5(destination, mode="r")["copied"]
+
+    for actual, name in ((loaded, "renamed"), (selected, "renamed"), (restored, "copied")):
+        np.testing.assert_allclose(actual.points, mesh.points, rtol=0, atol=1e-8)
+        if kind in ("points", "curve", "surface"):
+            np.testing.assert_array_equal(actual.point_data["sample"], mesh.point_data["sample"])
+        if kind != "points":
+            np.testing.assert_array_equal(actual.cell_data["grade"], mesh.cell_data["grade"])
+            assert actual.n_cells == mesh.n_cells
+            for index in range(mesh.n_cells):
+                assert actual.get_cell(index).point_ids == mesh.get_cell(index).point_ids
+        assert actual.user_dict["geoh5"]["display"] == {
+            "name": name, "visible": False, "colour": [12, 34, 56],
+        }
+
+
+@pytest.mark.parametrize(
+    "kind", ["points", "curve", "surface", "grid2d", "blockmodel", "structured"]
+)
+def test_duplicate_explicit_names_are_normalized_once_with_metadata(tmp_path: Path, kind: str):
+    mesh = _roundtrip_mesh(kind)
+    mesh.user_dict["geoh5"] = {
+        "schema_version": 1,
+        "display": {"name": "original", "visible": False, "colour": [12, 34, 56]},
+    }
+    path = tmp_path / "duplicate-names.geoh5"
+    write_geoh5([mesh, mesh], path, entity_name="same")
+    with Workspace(path, mode="r") as ws:
+        assert {obj.name for obj in ws.objects} == {"same", "same(1)"}
+
+
+def test_vtkwrap_propagates_converter_keyerror(monkeypatch, tmp_path: Path):
+    def fail(*args, **kwargs):
+        raise KeyError("missing channel")
+
+    monkeypatch.setitem(VTKWRAPPERS, "PointSet", fail)
+    with pytest.raises(KeyError, match="missing channel"):
+        vtkwrap(pyvista.PointSet(VERTICES), tmp_path / "unused.geoh5")
+
+
+@pytest.mark.parametrize("kind", ["points", "curve", "surface", "grid2d", "blockmodel"])
+def test_native_persisted_roundtrip_geometry_and_data(tmp_path: Path, kind):
+    source = tmp_path / "native.geoh5"
+    with Workspace.create(source) as ws:
+        if kind == "points":
+            entity = Points.create(ws, name="native", vertices=UTM_VERTICES[:4].copy())
+        elif kind == "curve":
+            entity = Curve.create(
+                ws, name="native", vertices=UTM_VERTICES[:4].copy(),
+                cells=np.array([[0, 1], [1, 2], [2, 3]]),
+            )
+        elif kind == "surface":
+            entity = Surface.create(
+                ws, name="native", vertices=UTM_VERTICES[:4].copy(),
+                cells=np.array([[0, 1, 2], [0, 2, 3]]),
+            )
+        elif kind == "grid2d":
+            entity = Grid2D.create(
+                ws, name="native", origin=(1234., 5678., 90.), rotation=30., dip=20.,
+                u_count=2, v_count=3, u_cell_size=2., v_cell_size=3.,
+            )
+        else:
+            entity = BlockModel.create(
+                ws, name="native", origin=(1234., 5678., 90.), rotation=30.,
+                u_cell_delimiters=np.array([0., 1., 3.]),
+                v_cell_delimiters=np.array([0., 2., 5., 9.]),
+                z_cell_delimiters=np.array([0., 1., 4.]),
+            )
+        association = "VERTEX" if kind == "points" else "CELL"
+        count = entity.n_vertices if kind == "points" else entity.n_cells
+        values = np.arange(count, dtype=np.int32)
+        entity.add_data({"sample": {"association": association, "values": values}})
+        entity.visible = False
+        entity.add_default_visual_parameters()
+        entity.visual_parameters.colour = [12, 34, 56]
+        if kind in ("points", "curve", "surface"):
+            expected_vertices = entity.vertices.copy()
+            expected_cells = None if kind == "points" else entity.cells.copy()
+        else:
+            expected_centroids = entity.centroids.copy()
+
+    mesh = read_geoh5(source, mode="r")["native"]
+    destination = tmp_path / "copied.geoh5"
+    write_geoh5(mesh, destination, entity_name="copied")
+    with Workspace(destination, mode="r") as ws:
+        copied = ws.get_entity("copied")[0]
+        data = copied.get_data("sample")[0]
+        assert data.association.name == association
+        assert not copied.visible
+        assert list(copied.visual_parameters.colour) == [12, 34, 56]
+        if kind in ("points", "curve", "surface"):
+            np.testing.assert_array_equal(copied.vertices, expected_vertices)
+            if expected_cells is not None:
+                np.testing.assert_array_equal(copied.cells, expected_cells)
+            np.testing.assert_array_equal(data.values, values)
+        else:
+            np.testing.assert_array_equal(np.sort(data.values), values)
+            np.testing.assert_allclose(
+                copied.centroids[np.argsort(data.values)], expected_centroids, rtol=0, atol=1e-8,
+            )
+
+
+@pytest.mark.parametrize(
+    ("kind", "association"),
+    [
+        ("points", "point_data"),
+        ("curve", "point_data"),
+        ("curve", "cell_data"),
+        ("grid2d", "cell_data"),
+        ("blockmodel", "cell_data"),
+        ("structured", "cell_data"),
+    ],
+)
+@pytest.mark.parametrize("components", [3, 4])
+def test_colour_persists_through_public_readers_and_writers(
+    tmp_path: Path, kind: str, association: str, components: int,
+):
+    mesh = _roundtrip_mesh(kind)
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    colours = (np.arange(count * components).reshape(count, components) * 7).astype(np.uint8)
+    getattr(mesh, association)["colour"] = colours
+    expected = colours if components == 4 else np.column_stack(
+        (colours, np.full(count, 255, dtype=np.uint8)),
+    )
+    source = tmp_path / "source.geoh5"
+    write_geoh5(mesh, source, entity_name="coloured")
+    full = read_geoh5(source, mode="r")["coloured"]
+    uid = full.user_dict["geoh5"]["source"]["uid"]
+    selected = read_geoh5_entities(source, uid)[0]
+    for result in (full, selected):
+        np.testing.assert_array_equal(getattr(result, association)["colour"], expected)
+
+    destination = tmp_path / "roundtrip.geoh5"
+    write_geoh5(full, destination, entity_name="copied")
+    restored = read_geoh5(destination, mode="r")["copied"]
+    np.testing.assert_array_equal(getattr(restored, association)["colour"], expected)
+
+
+@pytest.mark.parametrize(
+    ("kind", "association"),
+    [
+        ("points", "point_data"),
+        ("curve", "point_data"),
+        ("curve", "cell_data"),
+        ("surface", "point_data"),
+        ("surface", "cell_data"),
+        ("grid2d", "cell_data"),
+        ("blockmodel", "cell_data"),
+        ("structured", "cell_data"),
+    ],
+)
+def test_missing_float_and_integer_values_survive_persisted_roundtrip(
+    tmp_path: Path, kind: str, association: str,
+):
+    mesh = _roundtrip_mesh(kind)
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    values = np.arange(count, dtype=float) + 0.25
+    values[::2] = np.nan
+    identifiers = np.arange(count, dtype=np.int32) - 2
+    arrays = getattr(mesh, association)
+    arrays["measure"] = values
+    arrays["identifier"] = identifiers
+
+    source = tmp_path / "source.geoh5"
+    write_geoh5(mesh, source, entity_name="values")
+    full = read_geoh5(source, mode="r")["values"]
+    uid = full.user_dict["geoh5"]["source"]["uid"]
+    selected = read_geoh5_entities(source, uid)[0]
+    destination = tmp_path / "destination.geoh5"
+    write_geoh5(full, destination, entity_name="copied")
+    restored = read_geoh5(destination, mode="r")["copied"]
+    for result in (full, selected, restored):
+        np.testing.assert_array_equal(getattr(result, association)["measure"], values)
+        np.testing.assert_array_equal(getattr(result, association)["identifier"], identifiers)
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
@@ -283,6 +508,21 @@ def _names(blocks) -> set[str]:
 def test_read_geoh5_loads_all_by_default(mixed_visibility_workspace: Path):
     blocks = read_geoh5(mixed_visibility_workspace)
     assert _names(blocks) == {"shown", "hidden"}
+
+
+@pytest.mark.parametrize("mode", ["w", "w-", "x", "a", "invalid"])
+def test_read_geoh5_rejects_creating_modes_without_changing_source(
+    mixed_visibility_workspace: Path, mode: str,
+):
+    before = mixed_visibility_workspace.read_bytes()
+    with pytest.raises(ValueError, match="mode must be"):
+        read_geoh5(mixed_visibility_workspace, mode=mode)
+    assert mixed_visibility_workspace.read_bytes() == before
+    assert _names(read_geoh5(mixed_visibility_workspace)) == {"shown", "hidden"}
+
+
+def test_read_geoh5_accepts_existing_read_write_mode(mixed_visibility_workspace: Path):
+    assert _names(read_geoh5(mixed_visibility_workspace, mode="r+")) == {"shown", "hidden"}
 
 
 def test_read_geoh5_load_only_visible(mixed_visibility_workspace: Path):

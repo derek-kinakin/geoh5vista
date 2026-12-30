@@ -40,7 +40,7 @@ def curve_geom_to_vtk(crv: Curve) -> pyvista.PolyData:
     output.lines = lines
 
     indices = output.connectivity().cell_data["RegionId"]
-    output["Line Index"] = indices
+    output.cell_data["Line Index"] = indices
 
     return output
 
@@ -48,7 +48,7 @@ def curve_geom_to_vtk(crv: Curve) -> pyvista.PolyData:
 def curve_to_vtk(crv: Curve) -> pyvista.PolyData:
     """Convert a ``geoh5py.objects.curve.Curve`` to a ``pyvista.PolyData`` object.
 
-    This function converts the curve geometry and transfers all associated data.
+    This function converts the geometry and transfers supported associated data.
 
     Parameters
     ----------
@@ -115,9 +115,8 @@ def vtk_to_curve(
 ) -> Curve:
     """Convert ``pyvista.PolyData`` or ``pyvista.UnstructuredGrid`` to a geoh5py ``Curve``.
 
-    This is a wrapper for ``vtk_geom_to_curve`` and is intended to be the
-    main entry point for this conversion. In the future, it will also handle
-    transferring data from the VTK object to the geoh5py object.
+    This calls ``vtk_geom_to_curve`` and transfers supported arrays and
+    display metadata to the created entity.
 
     Parameters
     ----------
@@ -136,5 +135,5 @@ def vtk_to_curve(
     """
     curve = vtk_geom_to_curve(vtk=vtk, workspace=workspace, name=name, compression=compression)
     curve = add_data_to_geoh5(curve, vtk, compression=compression)
-    curve = restore_entity_metadata(curve, vtk, name=name)
+    curve = restore_entity_metadata(curve, vtk, name=curve.name if name is not None else None)
     return curve

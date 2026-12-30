@@ -89,6 +89,9 @@ Current Status of Supported Geoh5 Entities
 This table provides the list of supported entities. Read from and write
 to Geoh5 support is the goal for each entity.
 
+`read_geoh5` opens existing workspaces with `mode="r"` by default. It also
+accepts `mode="r+"`; file-creating and truncating modes are rejected.
+
 | Geoh5 Entity | PyVista Object             | Read from Geoh5 | Write to Geoh5 | Notes                                                         |
 | -------------|----------------------------|-----------------|----------------|---------------------------------------------------------------|
 | Workspace    | MultiBlock                 | Yes             | Yes            | A multiblock containing several object can be written to Geoh5|
@@ -156,6 +159,12 @@ coordinates. Points must form an orthogonal rectilinear lattice with horizontal
 U/V axes and a vertical Z axis; tilted, sheared, warped, or degenerate grids are
 rejected. The first grid node becomes the model origin.
 
+An explicit `entity_name` passed to `write_geoh5`, or `name` passed to an
+entity exporter, takes precedence over a name in imported display metadata.
+geoh5py may adjust it to avoid a sibling-name conflict.
+Writes are not transactional: if one dataset fails, earlier datasets in the
+same call may already have been added to the workspace.
+
 Multi-component arrays
 -------------------
 
@@ -165,7 +174,9 @@ become `<name>_x`, `<name>_y` and `<name>_z`; other widths use `<name>_0`,
 `<name>_1`, and so on. Unsigned 8-bit RGB/RGBA arrays are written as native
 geoh5 colour data on entities that support it (Points, Curve, Grid2D,
 BlockModel); on Surfaces they are split into components like other arrays.
-Split components are not recombined on import.
+Native colour channels import as four-component `uint8` RGBA arrays; an
+exported RGB array acquires an opaque alpha component. Split components are
+not recombined on import.
 Native Boolean channels on ordinary objects now import as Boolean point or
 cell arrays, without a redundant `<name>_names` label array. Boolean VTK arrays
 are exported as integer channels containing 0 and 1, not native BooleanData,
@@ -205,7 +216,7 @@ legacy rules that could disagree with the stored entity checkbox.
 the display fields onto an already-created geoh5 entity. An explicit `name`
 overrides the stored name. Missing metadata or display fields leave the
 entity unchanged for those fields; invalid recognized values or unsupported
-schema versions raise `ValueError` before display changes are applied.
+schema versions raise `TypeError` before display changes are applied.
 Colour restoration creates Visual Parameters if needed and otherwise
 updates the existing child's colour without replacing its other settings.
 Source identity, parent relationships, and entity class are not restored.
