@@ -291,6 +291,7 @@ def read_geoh5_entities(
     *,
     drillhole_representation: Literal["composite", "merged"] = "composite",
     curve_tolerance: float = 0.01,
+    referenced_labels: bool = False,
 ) -> pyvista.MultiBlock:
     """Read selected entities without opening the source as a Workspace.
 
@@ -302,6 +303,7 @@ def read_geoh5_entities(
     Overlaps are deduplicated and results use deterministic hierarchy order.
     H5Reader supplies native attributes and types; concatenated indices and
     selected payload slices are read with h5py. All selected channels are retained.
+    Set ``referenced_labels=True`` to expand block-model codes to text arrays.
 
     The source is opened read-only. Entities are reconstructed in an owned
     in-memory workspace using public APIs; only detached PyVista blocks escape.
@@ -444,4 +446,5 @@ def read_geoh5_entities(
             return entities_to_vtk(
                 ordered, drillhole_representation=drillhole_representation,
                 curve_tolerance=curve_tolerance,
+                referenced_labels=referenced_labels,
             )

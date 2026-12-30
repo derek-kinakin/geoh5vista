@@ -41,6 +41,7 @@ def read_geoh5(
     workspace_path: str | Path, load_only_visible: bool = False, mode: str = "r",
     *, drillhole_representation: Literal["composite", "merged"] = "composite",
     curve_tolerance: float = 0.01,
+    referenced_labels: bool = False,
 ) -> pyvista.MultiBlock:
     """Load a geoh5 workspace and convert its entities to a ``pyvista.MultiBlock``.
 
@@ -59,6 +60,8 @@ def read_geoh5(
         requests a line visualization and rejects incompatible tables.
     curve_tolerance : float, optional
         Maximum drillhole circular-arc chord error in workspace distance units.
+    referenced_labels : bool, optional
+        Expand block-model referenced codes into text arrays. Default is False.
 
     Returns
     -------
@@ -99,6 +102,7 @@ def read_geoh5(
             result = entities_to_vtk(
                 supported_entities, drillhole_representation=drillhole_representation,
                 curve_tolerance=curve_tolerance, load_only_visible=load_only_visible,
+                referenced_labels=referenced_labels,
             )
         _apply_hierarchy_parent_uids(result, hierarchy.by_uid)
         return result

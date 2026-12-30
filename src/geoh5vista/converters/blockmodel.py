@@ -9,7 +9,12 @@ from geoh5py.objects.object_base import ObjectBase
 from geoh5py.shared.utils import xy_rotation_matrix
 from geoh5py.workspace.workspace import Workspace
 
-from .arrays import DEFAULT_COMPRESSION, add_data_to_vtk_grid, add_grid_data_to_geoh5
+from .arrays import (
+    DEFAULT_COMPRESSION,
+    _referenced_grid_metadata,
+    add_data_to_vtk_grid,
+    add_grid_data_to_geoh5,
+)
 from .metadata import add_entity_metadata, restore_entity_metadata
 
 __all__ = (
@@ -223,6 +228,8 @@ def blockmodel_grid_geom_to_structured_vtk(
 
 def blockmodel_to_vtk(
     blkmdl: BlockModel,
+    *,
+    referenced_labels: bool = False,
 ) -> pyvista.ImageData | pyvista.StructuredGrid:
     """Convert a block model to a PyVista grid.
 
@@ -235,6 +242,8 @@ def blockmodel_to_vtk(
     ----------
     blkmdl : geoh5py.objects.block_model.BlockModel
         The block model to convert.
+    referenced_labels : bool, optional
+        Expand referenced codes into companion text arrays. Default is False.
 
     Returns
     -------
@@ -251,13 +260,14 @@ def blockmodel_to_vtk(
     rotation_mtx = _create_blockmodel_rot_matrix(blkmdl)
     if _has_uniform_spacing(blkmdl):
         output = blockmodel_grid_geom_to_image_vtk(blkmdl, rotation_matrix=rotation_mtx)
-        output = add_data_to_vtk_grid(output, blkmdl)
+        output = add_data_to_vtk_grid(output, blkmdl, referenced_labels=referenced_labels)
     else:
         output = blockmodel_grid_geom_to_structured_vtk(
             blkmdl, rotation_matrix=rotation_mtx
         )
         output = add_data_to_vtk_grid(
-            output, blkmdl, reverse_axes=_descending_axes(blkmdl)
+            output, blkmdl, reverse_axes=_descending_axes(blkmdl),
+            referenced_labels=referenced_labels,
         )
 
     output = add_entity_metadata(output, blkmdl)
@@ -440,11 +450,16 @@ def vtk_to_blockmodel(
 
 
     """
+    referenced = (
+        _referenced_grid_metadata(vtk)
+        if isinstance(vtk, (pyvista.ImageData, pyvista.StructuredGrid))
+        else {}
+    )
     blockmodel = vtk_geom_to_blockmodel(
         vtk=vtk, workspace=workspace, name=name, compression=compression,
     )
     blockmodel = add_grid_data_to_geoh5(
-        blockmodel, vtk, compression=compression,
+        blockmodel, vtk, compression=compression, _referenced=referenced,
     )
     blockmodel = restore_entity_metadata(blockmodel, vtk)
     return blockmodel

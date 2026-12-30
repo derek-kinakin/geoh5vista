@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Breaking:** block-model referenced data now loads numeric codes without
+  expanded `<name>_names` arrays. Pass `referenced_labels=True` to restore
+  labels. The complete main value map is retained in `user_dict["geoh5"]`
+  and restored when exporting a block model.
 - Block model reads use less memory. `read_geoh5` no longer keeps a second copy
   of each data array until the next garbage collection, and variable-spacing
   grids are built with fewer temporary arrays. In synthetic tests (4 million
