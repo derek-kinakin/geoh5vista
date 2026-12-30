@@ -15,10 +15,12 @@ from geoh5vista.converters.arrays import (
     get_data_type,
     get_vtk_array_association,
 )
+from geoh5vista.converters.dispatch import vtkwrap
 from geoh5vista.converters.metadata import (
     add_entity_metadata,
     restore_entity_metadata,
 )
+from geoh5vista.converters.points import vtk_to_points
 from geoh5vista.io.readers import read_geoh5
 from geoh5vista.io.writers import write_geoh5
 
@@ -116,6 +118,26 @@ def test_export_boolean_and_referenced_arrays(tmp_path: Path, labels):
         assert flags.values.dtype.kind in "iu"
         np.testing.assert_array_equal(flags.values, [1, 0])
         np.testing.assert_array_equal(referenced.value_map.map_values(referenced.values), labels)
+
+
+@pytest.mark.parametrize("operation", ["arrays", "metadata", "converter", "dispatch"])
+def test_direct_export_does_not_add_metadata_to_input(tmp_path: Path, operation: str):
+    mesh = pyvista.PointSet(VERTICES)
+    mesh.field_data["existing"] = np.array([3, 5])
+    with Workspace.create(tmp_path / "out.geoh5") as ws:
+        if operation in ("arrays", "metadata"):
+            entity = Points.create(ws, name="target", vertices=VERTICES)
+            if operation == "arrays":
+                add_data_to_geoh5(entity, mesh)
+            else:
+                restore_entity_metadata(entity, mesh)
+        elif operation == "converter":
+            vtk_to_points(mesh, ws, "target")
+        else:
+            vtkwrap(mesh, ws, "target")
+
+    assert list(mesh.field_data) == ["existing"]
+    np.testing.assert_array_equal(mesh.field_data["existing"], [3, 5])
 
 
 def test_export_referenced_codes_with_unknown_among_sorted_values(tmp_path: Path):

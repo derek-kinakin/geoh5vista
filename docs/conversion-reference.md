@@ -561,6 +561,7 @@ Writing preserves the input coordinate values without reducing float64 points
 to float32. Use float64 coordinates for UTM or mine-grid geometry that needs
 sub-metre accuracy: at a northing of 5.5 million metres, float32 coordinates are
 spaced 0.5 m apart. Writing float32 inputs cannot recover precision already lost.
+Export reads metadata without adding or changing field data on the input dataset.
 For mixed-cell datasets, only cells matching the first cell's type are exported.
 Line and triangle `UnstructuredGrid` datasets are supported alongside
 `PolyData`. Polyline cells are split into consecutive two-point Curve segments;

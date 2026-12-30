@@ -14,6 +14,12 @@ __all__ = (
     "restore_entity_metadata",
 )
 
+
+def _read_user_dict(data: pyvista.DataSet) -> dict:
+    """Isolate PyVista's field-data initialization on a shallow copy."""
+    return dict(data.copy(deep=False).user_dict)
+
+
 def _entity_colour(entity: ObjectBase) -> list[int]:
     """Return the object's Visual Parameters RGB colour, or black when unset."""
     visual_parameters = entity.get_data("Visual Parameters")
@@ -80,7 +86,8 @@ def restore_entity_metadata(
     Reads schema version 1 from ``data.user_dict["geoh5"]``. Missing
     metadata or display fields leave the corresponding entity defaults
     unchanged. All supported fields are validated before applying changes.
-    Source UID, parent UID, and entity type are not restored.
+    Source UID, parent UID, and entity type are not restored. The input
+    dataset is not modified.
 
     Parameters
     ----------
@@ -102,9 +109,10 @@ def restore_entity_metadata(
     TypeError
         If the metadata schema or a supported display value is invalid.
     """
-    if "geoh5" not in data.user_dict:
+    user_dict = _read_user_dict(data)
+    if "geoh5" not in user_dict:
         return output
-    metadata = data.user_dict["geoh5"]
+    metadata = user_dict["geoh5"]
     if not isinstance(metadata, dict):
         raise TypeError("geoh5 metadata must be a dictionary.")
     version = metadata.get("schema_version")

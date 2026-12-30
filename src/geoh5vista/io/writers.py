@@ -13,6 +13,7 @@ from ..converters.arrays import (
     _referenced_grid_metadata,
 )
 from ..converters.dispatch import vtkwrap
+from ..converters.metadata import _read_user_dict
 
 __all__ = ("vtk_to_entities", "write_geoh5")
 
@@ -37,11 +38,12 @@ def _get_entity_name(
     """Determine the name for a geoh5 entity."""
     if entity_name:
         return entity_name
-    display = item.user_dict.get("geoh5", {}).get("display", {})
+    user_dict = _read_user_dict(item)
+    display = user_dict.get("geoh5", {}).get("display", {})
     if "name" in display:
         return display["name"]
-    if "gh5_name" in item.user_dict:
-        return item.user_dict["gh5_name"]
+    if "gh5_name" in user_dict:
+        return user_dict["gh5_name"]
     name = f"{item.__class__.__name__}_{index}"
     print(f"Object name not found. Using default name: {name}")
     return name
@@ -62,7 +64,7 @@ def write_geoh5(
 
     ``data`` may be a dataset, a list, or a MultiBlock; nested MultiBlocks are
     flattened. ``entity_name`` overrides dataset names when supplied.
-    Drillhole composites cannot be exported.
+    The input datasets are not modified. Drillhole composites cannot be exported.
 
     ``compression`` is the gzip level for new geometry and data, from 0 (none)
     to 9. Higher levels write more slowly and can give smaller files.
@@ -72,7 +74,7 @@ def write_geoh5(
     if type(compression) is not int or not 0 <= compression <= 9:
         raise ValueError("compression must be an integer from 0 to 9.")
     data_list = vtk_to_entities(data)
-    if any(item.user_dict.get("geoh5", {}).get("drillhole", {}).get("role")
+    if any(_read_user_dict(item).get("geoh5", {}).get("drillhole", {}).get("role")
            in ("collar", "trace", "intervals", "points") for item in data_list):
         raise ValueError(
             "Drillhole composite export is not supported. Use an explicit merged "

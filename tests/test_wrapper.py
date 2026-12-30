@@ -133,6 +133,54 @@ def test_vtkwrap_propagates_converter_keyerror(monkeypatch, tmp_path: Path):
         vtkwrap(pyvista.PointSet(VERTICES), tmp_path / "unused.geoh5")
 
 
+@pytest.mark.parametrize(
+    "kind", ["points", "curve", "surface", "grid2d", "blockmodel", "structured"]
+)
+@pytest.mark.parametrize("explicit_name", [False, True])
+def test_write_without_metadata_does_not_modify_input(
+    tmp_path: Path, kind: str, explicit_name: bool,
+):
+    mesh = _roundtrip_mesh(kind)
+    mesh.field_data["existing"] = np.array([3, 5])
+    original = mesh.copy(deep=True)
+    kwargs = {"entity_name": "exported"} if explicit_name else {}
+
+    write_geoh5(mesh, tmp_path / "out.geoh5", **kwargs)
+
+    _assert_mesh_unchanged(mesh, original)
+
+
+def test_write_preserves_serialized_user_metadata_without_modifying_input(tmp_path: Path):
+    mesh = _roundtrip_mesh("curve")
+    mesh.user_dict["geoh5"] = {
+        "schema_version": 1,
+        "display": {"name": "serialized", "visible": False, "colour": [12, 34, 56]},
+    }
+    vtk_path = tmp_path / "source.vtp"
+    mesh.save(vtk_path)
+    loaded = pyvista.read(vtk_path)
+    original = loaded.copy(deep=True)
+
+    path = tmp_path / "out.geoh5"
+    write_geoh5(loaded, path)
+
+    with Workspace(path, mode="r") as ws:
+        entity = ws.get_entity("serialized")[0]
+        assert not entity.visible
+        assert list(entity.visual_parameters.colour) == [12, 34, 56]
+    _assert_mesh_unchanged(loaded, original)
+
+
+def test_failed_write_does_not_modify_input(tmp_path: Path):
+    mesh = pyvista.PolyData(UTM_VERTICES[:4], faces=[4, 0, 1, 2, 3])
+    original = mesh.copy(deep=True)
+
+    with pytest.raises(RuntimeError, match="not currently supported"):
+        write_geoh5(mesh, tmp_path / "out.geoh5")
+
+    _assert_mesh_unchanged(mesh, original)
+
+
 @pytest.mark.parametrize("tolerance", [0.0, -1.0, float("inf"), float("nan")])
 def test_full_reader_rejects_invalid_curve_tolerance(tmp_path: Path, tolerance: float):
     path = tmp_path / "points.geoh5"

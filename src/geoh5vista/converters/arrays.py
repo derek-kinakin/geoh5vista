@@ -20,6 +20,7 @@ from geoh5py.objects.drillhole import Drillhole
 from geoh5py.objects.object_base import ObjectBase
 from geoh5py.objects.surface import Surface
 
+from .metadata import _read_user_dict
 from .registry import _DATASKIP
 
 __all__ = (
@@ -302,7 +303,7 @@ def _referenced_labels(values: np.ndarray, value_map: dict[str, str]) -> np.ndar
 
 
 def _referenced_metadata(data: pyvista.DataSet, *, cell_only: bool = False) -> dict:
-    metadata = data.user_dict.get("geoh5")
+    metadata = _read_user_dict(data).get("geoh5")
     if metadata is None:
         return {}
     if not isinstance(metadata, dict):

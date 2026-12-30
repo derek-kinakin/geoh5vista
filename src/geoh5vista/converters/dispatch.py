@@ -18,6 +18,7 @@ from .blockmodel import vtk_to_blockmodel
 from .curve import vtk_to_curve
 from .drillholes import drillhole_to_vtk, drillholes_to_vtk
 from .grid2d import vtk_to_grid2d
+from .metadata import _read_user_dict
 from .points import vtk_to_points
 from .registry import CONVERTERS
 from .surface import vtk_to_surface
@@ -148,7 +149,7 @@ def vtkwrap(
     if data is None:
         return None
     if isinstance(data, pyvista.MultiBlock) or (
-        data.user_dict.get("geoh5", {}).get("drillhole", {}).get("role")
+        _read_user_dict(data).get("geoh5", {}).get("drillhole", {}).get("role")
         in ("collar", "trace", "intervals", "points")
     ):
         raise ValueError("Drillhole composite export is not supported.")

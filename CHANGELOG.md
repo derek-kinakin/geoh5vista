@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Avoid adding empty PyVista metadata to input datasets during export.
+
 - Fix Curve export of polylines and line UnstructuredGrids, preserving segment
   connectivity and repeating cell data across the generated segments.
 - Fix triangular UnstructuredGrid export to Surface.
