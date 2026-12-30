@@ -12,6 +12,7 @@ from geoh5py.groups.drillhole import DrillholeGroup
 from geoh5py.objects.drillhole import Drillhole
 from geoh5py.workspace.workspace import Workspace
 
+from ..converters.arrays import uncached_data_reads
 from ..converters.dispatch import entities_to_vtk
 from ..converters.registry import SUPPORTED
 from ..models import HierarchyEntity
@@ -40,6 +41,7 @@ def read_geoh5(
     workspace_path: str | Path, load_only_visible: bool = False, mode: str = "r",
     *, drillhole_representation: Literal["composite", "merged"] = "composite",
     curve_tolerance: float = 0.01,
+    referenced_labels: bool = False,
 ) -> pyvista.MultiBlock:
     """Load a geoh5 workspace and convert its entities to a ``pyvista.MultiBlock``.
 
@@ -58,6 +60,8 @@ def read_geoh5(
         requests a line visualization and rejects incompatible tables.
     curve_tolerance : float, optional
         Maximum drillhole circular-arc chord error in workspace distance units.
+    referenced_labels : bool, optional
+        Expand block-model referenced codes into text arrays. Default is False.
 
     Returns
     -------
@@ -93,9 +97,12 @@ def read_geoh5(
                 for entity in supported_entities
                 if entity_visibility(entity)
             ]
-        result = entities_to_vtk(
-            supported_entities, drillhole_representation=drillhole_representation,
-            curve_tolerance=curve_tolerance, load_only_visible=load_only_visible,
-        )
+        # These entities are discarded with the workspace, so skip geoh5py's value cache.
+        with uncached_data_reads():
+            result = entities_to_vtk(
+                supported_entities, drillhole_representation=drillhole_representation,
+                curve_tolerance=curve_tolerance, load_only_visible=load_only_visible,
+                referenced_labels=referenced_labels,
+            )
         _apply_hierarchy_parent_uids(result, hierarchy.by_uid)
         return result

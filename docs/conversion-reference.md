@@ -171,9 +171,37 @@ cell arrays, without a redundant `<name>_names` label array. Boolean VTK arrays
 are exported as integer channels containing 0 and 1, not native BooleanData,
 so native Boolean type is not preserved on export.
 
-Referenced cell arrays import as numeric codes and a separate `<name>_names`
-label array. Export writes these as separate channels rather than reconstructing
-the original value map. VTK string arrays reject non-ASCII labels.
+Block-model referenced cell arrays import as numeric codes by default. Their
+complete main value map, including unused keys, is stored in
+`mesh.user_dict["geoh5"]["arrays"][name]` with `uid`, `name`, `association`
+(`"CELL"`), `vtk_association` (`"cell"`), and `primitive_type` (`"REFERENCED"`).
+The `value_map` dictionary uses decimal string keys and Unicode text values.
+The map does not preserve unrelated type metadata, colour maps or auxiliary
+maps. Codes absent from the map remain unchanged.
+
+**Migration:** block models no longer create `<name>_names` by default. Pass
+`referenced_labels=True` to `read_geoh5`, `read_geoh5_entities`, `geoh5wrap`,
+`entities_to_vtk`, or `blockmodel_to_vtk` to create them. The generated array
+name is recorded as `labels_array` in the same entry; unmapped codes are
+displayed as their decimal text. VTK string arrays reject non-ASCII labels, so
+requesting labels for cells with such values raises an error; Unicode remains
+available in the metadata map. Existing arrays with the generated name cause
+an error rather than being overwritten. Other entity types are unchanged.
+
+For plotting or filtering, use the numeric cell array and consult `value_map`
+for category names, for example `mesh.threshold([3, 3], scalars="rock")`
+to select code 3. Check `user_dict` after PyVista filters: some filters may
+discard field data and therefore the map. VTK XML save/reload retains it when
+field data is preserved.
+
+On block-model export, referenced entries reconstruct a single native channel
+from current integer codes and the stored main map. Explicitly recorded label
+arrays are derived and must agree with the codes; conflicting, missing or
+malformed metadata/labels raise an error. If codes are edited with labels
+present, update the labels too (or remove both the label array and its
+`labels_array` metadata entry). Relationships are never inferred from suffixes.
+Without referenced metadata, export retains its existing behavior: numeric and
+text arrays are written as independent channels.
 
 Geoh5 Entity Metadata Support
 -------------------

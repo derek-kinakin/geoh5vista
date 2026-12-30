@@ -1,13 +1,17 @@
 """Tests for the blockmodel module."""
 
+import gc
+import weakref
 from pathlib import Path
 
 import numpy as np
 import pytest
 import pyvista
+from geoh5py.data.numeric_data import NumericData
 from geoh5py.objects.block_model import BlockModel
 from geoh5py.workspace import Workspace
 
+from geoh5vista import geoh5wrap, read_geoh5, read_geoh5_entities
 from geoh5vista.converters.blockmodel import (
     blockmodel_grid_geom_to_image_vtk,
     blockmodel_grid_geom_to_structured_vtk,
@@ -533,6 +537,224 @@ def test_blockmodel_to_vtk_no_data_does_not_raise(tmp_path: Path):
         bm = ws.get_entity("bare")[0]
         result = blockmodel_to_vtk(bm)
     assert result.n_cells == N_CELLS
+
+
+def test_read_geoh5_releases_source_values(tmp_path: Path, monkeypatch):
+    """read_geoh5 must not keep source arrays alive beside the converted ones."""
+    path = tmp_path / "typed.geoh5"
+    floats = FLOAT_VALUES.copy()
+    floats[5] = np.nan
+    codes = np.arange(N_CELLS) % 3
+    with Workspace.create(path) as ws:
+        bm = BlockModel.create(
+            ws,
+            name="typed",
+            u_cell_delimiters=U_DELIMITERS,
+            v_cell_delimiters=V_DELIMITERS,
+            z_cell_delimiters=-Z_DELIMITERS**2,
+        )
+        bm.add_data({
+            "float": {"association": "CELL", "values": floats},
+            "int": {"type": "integer", "association": "CELL", "values": codes},
+            "bool": {"type": "boolean", "association": "CELL", "values": codes == 0},
+            "rock": {
+                "type": "referenced", "association": "CELL", "values": codes,
+                "value_map": {0: "Unknown", 1: "a", 2: "b"},
+            },
+        })
+    with Workspace(path, mode="r") as ws:
+        expected = blockmodel_to_vtk(ws.get_entity("typed")[0])
+
+    sources = []
+    original = NumericData.validate_values
+
+    def track(self, values):
+        result = original(self, values)
+        sources.append(weakref.ref(result))
+        return result
+
+    monkeypatch.setattr(NumericData, "validate_values", track)
+    # The entities sit in reference cycles, so keep the collector out of the way.
+    gc.disable()
+    try:
+        result = read_geoh5(path)[0]
+        assert len(sources) == 4
+        assert all(source() is None for source in sources)
+    finally:
+        gc.enable()
+
+    np.testing.assert_array_equal(result.points, expected.points)
+    assert set(result.cell_data.keys()) == {"float", "int", "bool", "rock"}
+    for name in result.cell_data:
+        assert result.cell_data[name].dtype == expected.cell_data[name].dtype
+        np.testing.assert_array_equal(result.cell_data[name], expected.cell_data[name])
+
+
+@pytest.mark.parametrize("variable", [False, True])
+@pytest.mark.parametrize("labels", [False, True])
+def test_referenced_blockmodel_roundtrip(tmp_path, variable, labels):
+    path = tmp_path / "source.geoh5"
+    values = np.resize(np.array([0, 3, 10, 7, -2147483648], dtype=np.int32), N_CELLS)
+    with Workspace.create(path) as ws:
+        model = BlockModel.create(
+            ws, name="model", u_cell_delimiters=-U_DELIMITERS,
+            v_cell_delimiters=V_DELIMITERS,
+            z_cell_delimiters=-(Z_DELIMITERS**2 if variable else Z_DELIMITERS),
+        )
+        model.add_data({"rock": {
+            "type": "referenced", "association": "CELL", "values": values,
+            "value_map": {0: "Unknown", 3: "A", 10: "B", 25: "Unused"},
+        }})
+        uid = model.uid
+    with Workspace(path, mode="r") as ws:
+        direct = blockmodel_to_vtk(ws.get_entity(uid)[0], referenced_labels=labels)
+        wrapped = geoh5wrap(ws.get_entity(uid)[0], referenced_labels=labels)
+    full = read_geoh5(path, referenced_labels=labels)[0]
+    selected = read_geoh5_entities(path, uid, referenced_labels=labels)[0]
+    for mesh in (direct, wrapped, full, selected):
+        entry = mesh.user_dict["geoh5"]["arrays"]["rock"]
+        assert entry["value_map"] == {"0": "Unknown", "3": "A", "10": "B", "25": "Unused"}
+        assert entry["association"] == "CELL"
+        assert ("rock_names" in mesh.cell_data) is labels
+        if labels:
+            assert entry["labels_array"] == "rock_names"
+            assert set(mesh["rock_names"]) == {"Unknown", "A", "B", "7", "2147483648"}
+        np.testing.assert_array_equal(mesh["rock"], direct["rock"])
+    with Workspace.create(tmp_path / "out.geoh5") as ws:
+        result = vtk_to_blockmodel(full, ws, "out")
+        restored = blockmodel_to_vtk(result, referenced_labels=labels)
+        np.testing.assert_array_equal(restored["rock"], full["rock"])
+        assert restored.user_dict["geoh5"]["arrays"]["rock"]["value_map"] == entry["value_map"]
+        assert result.get_data_list().count("rock") == 1
+        assert "rock_names" not in result.get_data_list()
+
+
+def test_referenced_blockmodel_edits_and_metadata_validation(tmp_path):
+    path = tmp_path / "source.geoh5"
+    with Workspace.create(path) as ws:
+        model = BlockModel.create(
+            ws, name="model", u_cell_delimiters=U_DELIMITERS,
+            v_cell_delimiters=V_DELIMITERS, z_cell_delimiters=Z_DELIMITERS,
+        )
+        model.add_data({"rock": {
+            "type": "referenced", "association": "CELL",
+            "values": np.ones(N_CELLS, dtype=np.int32),
+            "value_map": {0: "Unknown", 1: "A", 5: "B"},
+        }})
+        mesh = blockmodel_to_vtk(model, referenced_labels=True)
+    mesh.cell_data["rock"][0] = 5
+    with Workspace.create(tmp_path / "conflict.geoh5") as ws, pytest.raises(
+        ValueError, match="conflict"
+    ):
+        vtk_to_blockmodel(mesh, ws, "out")
+    with Workspace(tmp_path / "conflict.geoh5") as ws:
+        assert ws.get_entity("out") == [None]
+    edited_labels = np.array(mesh.cell_data["rock_names"])
+    edited_labels[0] = "B"
+    mesh.cell_data["rock_names"] = edited_labels
+    with Workspace.create(tmp_path / "modified.geoh5") as ws:
+        out = vtk_to_blockmodel(mesh, ws, "out")
+        restored = blockmodel_to_vtk(out)
+        np.testing.assert_array_equal(restored["rock"], mesh["rock"])
+    metadata = mesh.user_dict["geoh5"]
+    metadata["arrays"]["rock"]["value_map"] = {"bad": "A"}
+    mesh.user_dict["geoh5"] = metadata
+    with Workspace.create(tmp_path / "invalid.geoh5") as ws, pytest.raises(
+        ValueError, match="value map"
+    ):
+        vtk_to_blockmodel(mesh, ws, "out")
+
+
+def test_referenced_unicode_and_name_collision(tmp_path):
+    with Workspace.create(tmp_path / "source.geoh5") as ws:
+        model = BlockModel.create(
+            ws, name="model", u_cell_delimiters=U_DELIMITERS,
+            v_cell_delimiters=V_DELIMITERS, z_cell_delimiters=Z_DELIMITERS,
+        )
+        model.add_data({"rock": {
+            "type": "referenced", "association": "CELL",
+            "values": np.ones(N_CELLS, dtype=np.int32),
+            "value_map": {0: "Unknown", 1: "Étain", 9: "unused"},
+        }})
+        mesh = blockmodel_to_vtk(model)
+        assert mesh.user_dict["geoh5"]["arrays"]["rock"]["value_map"]["1"] == "Étain"
+        with pytest.raises(ValueError, match="non-ASCII"):
+            blockmodel_to_vtk(model, referenced_labels=True)
+        model.add_data({"rock_names": {"association": "CELL", "values": FLOAT_VALUES}})
+        with pytest.raises(ValueError, match="collides"):
+            blockmodel_to_vtk(model, referenced_labels=True)
+    with Workspace.create(tmp_path / "unicode.geoh5") as ws:
+        out = vtk_to_blockmodel(mesh, ws, "out")
+        value_map = blockmodel_to_vtk(out).user_dict["geoh5"]["arrays"]["rock"]["value_map"]
+        assert value_map["1"] == "Étain"
+
+
+@pytest.mark.parametrize("damage", ["missing_map", "missing_codes", "missing_labels", "bad_codes"])
+def test_referenced_malformed_metadata_and_arrays_raise(tmp_path, damage):
+    with Workspace.create(tmp_path / "source.geoh5") as ws:
+        model = BlockModel.create(
+            ws, name="model", u_cell_delimiters=U_DELIMITERS,
+            v_cell_delimiters=V_DELIMITERS, z_cell_delimiters=Z_DELIMITERS,
+        )
+        model.add_data({"rock": {
+            "type": "referenced", "association": "CELL",
+            "values": np.ones(N_CELLS, dtype=np.int32),
+            "value_map": {0: "Unknown", 1: "A"},
+        }})
+        mesh = blockmodel_to_vtk(model, referenced_labels=True)
+    if damage == "missing_map":
+        metadata = mesh.user_dict["geoh5"]
+        del metadata["arrays"]["rock"]["value_map"]
+        mesh.user_dict["geoh5"] = metadata
+    elif damage == "missing_codes":
+        del mesh.cell_data["rock"]
+    elif damage == "missing_labels":
+        del mesh.cell_data["rock_names"]
+    else:
+        mesh.cell_data["rock"] = np.ones(N_CELLS, dtype=float)
+    with Workspace.create(tmp_path / "out.geoh5") as ws, pytest.raises(ValueError):
+        vtk_to_blockmodel(mesh, ws, "out")
+
+
+def test_independent_names_array_not_inferred(tmp_path):
+    mesh = pyvista.ImageData(dimensions=(3, 4, 5))
+    mesh.cell_data["rock"] = np.ones(N_CELLS, dtype=np.int32)
+    mesh.cell_data["rock_names"] = np.full(N_CELLS, "A")
+    with Workspace.create(tmp_path / "out.geoh5") as ws:
+        out = vtk_to_blockmodel(mesh, ws, "out")
+        assert set(out.get_data_list()) >= {"rock", "rock_names"}
+        assert out.get_data("rock")[0].entity_type.primitive_type.name == "INTEGER"
+        assert out.get_data("rock_names")[0].entity_type.primitive_type.name == "REFERENCED"
+
+
+@pytest.mark.parametrize("variable", [False, True])
+def test_referenced_metadata_survives_vtk_and_filter(tmp_path, variable):
+    with Workspace.create(tmp_path / "source.geoh5") as ws:
+        model = BlockModel.create(
+            ws, name="model", u_cell_delimiters=U_DELIMITERS,
+            v_cell_delimiters=V_DELIMITERS,
+            z_cell_delimiters=Z_DELIMITERS**2 if variable else Z_DELIMITERS,
+        )
+        model.add_data({"rock": {
+            "type": "referenced", "association": "CELL",
+            "values": np.ones(N_CELLS, dtype=np.int32),
+            "value_map": {0: "Unknown", 1: "A", 8: "Unused"},
+        }})
+        mesh = blockmodel_to_vtk(model)
+    path = tmp_path / ("mesh.vts" if variable else "mesh.vti")
+    mesh.save(path)
+    expected = mesh.user_dict["geoh5"]["arrays"]
+    assert pyvista.read(path).user_dict["geoh5"]["arrays"] == expected
+    cropped = mesh.extract_subset((0, 1, 0, 2, 0, 2))
+    assert cropped.user_dict["geoh5"]["arrays"] == expected
+    selected = mesh.threshold([1, 1], scalars="rock", preference="cell")
+    assert selected.user_dict["geoh5"]["arrays"] == expected
+    with Workspace.create(tmp_path / "crop.geoh5") as ws:
+        out = vtk_to_blockmodel(cropped, ws, "crop")
+        assert (
+            blockmodel_to_vtk(out).user_dict["geoh5"]["arrays"]["rock"]["value_map"]
+            == expected["rock"]["value_map"]
+        )
 
 
 # ---------------------------------------------------------------------------

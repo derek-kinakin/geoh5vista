@@ -51,7 +51,8 @@ def add_entity_metadata[T: pyvista.DataObject](output: T, entity: ObjectBase | G
         and not (isinstance(entity.parent, RootGroup) and not entity.parent.on_file)
         else None
     )
-    output.user_dict["geoh5"] = {
+    existing = output.user_dict.get("geoh5", {})
+    metadata = {
         "schema_version": 1,
         "source": {
             "uid": str(entity.uid),
@@ -65,6 +66,9 @@ def add_entity_metadata[T: pyvista.DataObject](output: T, entity: ObjectBase | G
             "visible": entity_visibility(entity),
         },
     }
+    if "arrays" in existing:
+        metadata["arrays"] = existing["arrays"]
+    output.user_dict["geoh5"] = metadata
     return output
 
 
