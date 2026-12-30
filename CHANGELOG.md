@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject integer arrays outside the signed 32-bit geoh5 range instead of
+  silently wrapping values during export.
 - Preserve stored drillhole end-of-hole depths when geoh5py loads a shorter
   final survey; generate geometry using the correct extent.
 - Preserve aligned survey dtypes and reject overlapping selected drillhole

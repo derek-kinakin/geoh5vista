@@ -43,7 +43,8 @@ Conversion (`geoh5vista.converters`):
 The bidirectional cases in `test_wrapper.py` reopen the output and exercise
 both full and selective reads. Native fixtures independently check geometry
 and data after export. Additional parameterized tests cover rotations, signed
-spacing, coordinate precision, Boolean conversion, and selected failure paths.
+spacing, coordinate precision, Boolean conversion, integer range boundaries
+and overflow rejection, and selected failure paths.
 This is not exhaustive evidence for all geoh5 data types, metadata, or
 producer versions. The [conversion reference](../docs/conversion-reference.md)
 records intentional losses and unsupported directions. The CI fixtures are

@@ -184,6 +184,12 @@ cell arrays, without a redundant `<name>_names` label array. Boolean VTK arrays
 are exported as integer channels containing 0 and 1, not native BooleanData,
 so native Boolean type is not preserved on export.
 
+Ordinary integer arrays must fit the signed 32-bit range; wider signed or
+unsigned inputs outside that range raise `ValueError` rather than wrapping.
+The minimum signed 32-bit value is the native integer no-data sentinel.
+Referenced arrays with preserved value-map metadata use their separate unsigned
+32-bit code range.
+
 Referenced arrays on Points, Curve, Surface, Grid2D and BlockModel import as
 numeric codes by default. Native `VERTEX` and `CELL` associations are mapped
 explicitly to `point_data` and `cell_data` respectively. Their complete main

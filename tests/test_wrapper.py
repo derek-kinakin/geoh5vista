@@ -368,6 +368,70 @@ def test_missing_float_and_integer_values_survive_persisted_roundtrip(
         np.testing.assert_array_equal(getattr(result, association)["identifier"], identifiers)
 
 
+@pytest.mark.parametrize(
+    ("kind", "association"),
+    [
+        ("points", "point_data"),
+        ("curve", "point_data"),
+        ("curve", "cell_data"),
+        ("surface", "point_data"),
+        ("surface", "cell_data"),
+        ("grid2d", "cell_data"),
+        ("blockmodel", "cell_data"),
+        ("structured", "cell_data"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("value", "dtype"),
+    [
+        (2**31, np.int64),
+        (-(2**31) - 1, np.int64),
+        (2**64 - 1, np.uint64),
+    ],
+)
+def test_export_rejects_wide_integer_values_before_creating_entity(
+    tmp_path: Path, kind: str, association: str, value: int, dtype,
+):
+    mesh = _roundtrip_mesh(kind)
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    values = np.zeros((count, 2), dtype=dtype)
+    values[-1, 1] = value
+    getattr(mesh, association)["wide"] = values
+    path = tmp_path / "out.geoh5"
+
+    with pytest.raises(ValueError, match=r"wide.*signed 32-bit"):
+        write_geoh5(mesh, path, entity_name="invalid")
+
+    with Workspace(path, mode="r") as ws:
+        assert ws.get_entity("invalid") == [None]
+
+
+@pytest.mark.parametrize(
+    ("kind", "association"),
+    [
+        ("points", "point_data"),
+        ("curve", "cell_data"),
+        ("surface", "point_data"),
+        ("grid2d", "cell_data"),
+        ("blockmodel", "cell_data"),
+        ("structured", "cell_data"),
+    ],
+)
+def test_signed_integer_boundaries_survive_persisted_roundtrip(
+    tmp_path: Path, kind: str, association: str,
+):
+    mesh = _roundtrip_mesh(kind)
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    values = np.resize(np.array([-(2**31), 2**31 - 1], dtype=np.int64), count)
+    getattr(mesh, association)["boundary"] = values
+    path = tmp_path / "out.geoh5"
+
+    write_geoh5(mesh, path, entity_name="boundary")
+    restored = read_geoh5(path)["boundary"]
+
+    np.testing.assert_array_equal(getattr(restored, association)["boundary"], values)
+
+
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 @pytest.mark.parametrize("kind", ["surface", "curve", "vertices", "pointset"])
 def test_write_geoh5_preserves_utm_vertices(tmp_path: Path, dtype, kind):

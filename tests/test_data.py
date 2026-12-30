@@ -5,12 +5,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 import pyvista
+from geoh5py.objects.block_model import BlockModel
 from geoh5py.objects.curve import Curve
 from geoh5py.objects.points import Points
 from geoh5py.workspace import Workspace
 
 from geoh5vista.converters.arrays import (
     add_data_to_geoh5,
+    add_grid_data_to_geoh5,
     create_value_map,
     get_data_type,
     get_vtk_array_association,
@@ -25,6 +27,32 @@ from geoh5vista.io.readers import read_geoh5
 from geoh5vista.io.writers import write_geoh5
 
 VERTICES = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], dtype=float)
+
+
+@pytest.mark.parametrize("grid", [False, True])
+def test_wide_integer_preflight_does_not_modify_existing_entity(tmp_path, grid):
+    with Workspace.create(tmp_path / "existing.geoh5") as ws:
+        if grid:
+            target = BlockModel.create(
+                ws, u_cell_delimiters=np.arange(3.0),
+                v_cell_delimiters=np.arange(3.0), z_cell_delimiters=np.arange(3.0),
+            )
+            mesh = pyvista.ImageData(dimensions=(3, 3, 3))
+            arrays = mesh.cell_data
+            convert = add_grid_data_to_geoh5
+            count = mesh.n_cells
+        else:
+            target = Points.create(ws, vertices=VERTICES)
+            mesh = pyvista.PointSet(VERTICES)
+            arrays = mesh.point_data
+            convert = add_data_to_geoh5
+            count = mesh.n_points
+        arrays["good"] = np.ones(count, dtype=np.int32)
+        arrays["wide"] = np.full(count, 2**31, dtype=np.int64)
+        with pytest.raises(ValueError, match=r"wide.*signed 32-bit"):
+            convert(target, mesh)
+        assert not target.get_data("good")
+        assert not target.get_data("wide")
 
 
 def test_curve_import_preserves_association_when_point_and_cell_counts_match(tmp_path: Path):

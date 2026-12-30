@@ -490,6 +490,34 @@ def _array_data_type(values: np.ndarray) -> str:
     return "FLOAT"
 
 
+def _validate_integer_values(name: str, values: np.ndarray) -> None:
+    """Reject integer values that geoh5py would silently truncate to int32."""
+    values = np.asarray(values)
+    if values.dtype.kind not in "iu" or not values.size:
+        return
+    if (values.dtype.kind == "i" and values.dtype.itemsize <= 4) or (
+        values.dtype.kind == "u" and values.dtype.itemsize <= 2
+    ):
+        return
+    bounds = np.iinfo(np.int32)
+    if int(values.min()) < bounds.min or int(values.max()) > bounds.max:
+        raise ValueError(f"Integer array {name!r} exceeds the signed 32-bit geoh5 range.")
+
+
+def _validate_integer_arrays(
+    data: pyvista.DataSet, referenced: dict, *, cell_only: bool = False,
+) -> None:
+    associations = (("cell", data.cell_data),)
+    if not cell_only:
+        associations = (("point", data.point_data), *associations)
+    for association, arrays in associations:
+        for name in arrays:
+            entry = referenced.get(name)
+            if entry is not None and entry["vtk_association"] == association:
+                continue
+            _validate_integer_values(name, arrays[name])
+
+
 def _add_array_to_geoh5(
     output: ObjectBase, name: str, values: np.ndarray, association: str, compression: int,
 ) -> None:
@@ -550,11 +578,18 @@ def add_data_to_geoh5(
     data : pyvista.DataSet
         The VTK data object to source the data from.
 
+    Raises
+    ------
+    ValueError
+        If an ordinary integer array contains values outside the signed
+        32-bit geoh5 range. Referenced codes use their separate unsigned range.
+
     """
     referenced = (
         _ordinary_referenced_metadata(data, surface=isinstance(output, Surface))
         if _referenced is None else _referenced
     )
+    _validate_integer_arrays(data, referenced)
     for entry in referenced.values():
         if output.get_data(entry["name"]):
             raise ValueError(f"Referenced output name {entry['name']!r} already exists.")
@@ -630,9 +665,16 @@ def add_grid_data_to_geoh5(
     data : pyvista.DataSet
         The VTK data object to source the data from.
 
+    Raises
+    ------
+    ValueError
+        If an ordinary integer cell array contains values outside the signed
+        32-bit geoh5 range. Referenced codes use their separate unsigned range.
+
     """
     n_u, n_v, n_z = output.shape
     referenced = _referenced_grid_metadata(data) if _referenced is None else _referenced
+    _validate_integer_arrays(data, referenced, cell_only=True)
     derived_labels = {
         entry["labels_array"] for entry in referenced.values() if "labels_array" in entry
     }
