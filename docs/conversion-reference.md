@@ -157,7 +157,9 @@ delimiter offsets, and rotation representation may differ after a round trip.
 StructuredGrid exports infer rotation and delimiters from the current point
 coordinates. Points must form an orthogonal rectilinear lattice with horizontal
 U/V axes and a vertical Z axis; tilted, sheared, warped, or degenerate grids are
-rejected. The first grid node becomes the model origin.
+rejected. The validation tolerance accounts for coordinate rounding and local
+grid size rather than scaling geometric error with the coordinate origin. The
+first grid node becomes the model origin.
 
 An explicit `entity_name` passed to `write_geoh5`, or `name` passed to an
 entity exporter, takes precedence over a name in imported display metadata.
@@ -424,7 +426,8 @@ includes all its holes, while multiple hole UID selections read only those holes
 Missing indexed payloads produce warnings and are treated as absent by the
 selective reader; missing surveys retain the converter's
 vertical-default policy and provenance. Invalid slice bounds, duplicate indices,
-overlap with unrelated holes, and missing required records raise errors.
+overlapping selected or unrelated slices, and missing required records raise
+errors. Compound survey dtypes retain their original field offsets and padding.
 
 Limitations:
 
@@ -481,9 +484,12 @@ survey accuracy. Survey/desurvey boundaries are always included.
 
 A missing or zero end-of-hole depth is treated as unspecified (geoh5py may
 normalize missing depths to zero); the extent is then inferred from sampling
-and survey depths. Without a positive extent the result is collar-only, with
-an empty trace. Missing surveys use geoh5py's default vertical direction with
-a warning when a path is generated. Negative/non-finite depths and sampling
+and survey depths. For persisted holes, the stored end-of-hole attribute is
+used instead of geoh5py's loaded value, which can be replaced by the last
+survey depth. Geometry uses the same stored or inferred extent, without
+modifying the source entity. Without a positive extent the result is
+collar-only, with an empty trace. Missing surveys use geoh5py's default vertical
+direction with a warning when a path is generated. Negative/non-finite depths and sampling
 beyond an explicit positive end of hole are rejected. Reversed and zero-length
 intervals (`from >= to`) are omitted with a warning identifying the hole,
 table, and zero-based source rows. Remaining arrays keep their original

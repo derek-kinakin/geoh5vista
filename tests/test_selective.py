@@ -20,6 +20,7 @@ from geoh5py.objects import (
     Slicer,
     Surface,
 )
+from geoh5py.objects.drillhole import SURVEYS_FIELDS
 from geoh5py.workspace import Workspace
 
 from geoh5vista import read_geoh5_entities
@@ -368,6 +369,35 @@ def test_concatenated_selection_reads_only_selected_slices(
     assert actual["trace"].copy(deep=True).n_points > 0
 
 
+@pytest.mark.parametrize("selection_kind", ["hole", "group"])
+def test_concatenated_surveys_preserve_aligned_compound_dtype(tmp_path, selection_kind):
+    path = tmp_path / "aligned-surveys.geoh5"
+    with Workspace.create(path) as ws:
+        group = DrillholeGroup.create(ws)
+        hole = Drillhole.create(
+            ws, parent=group, collar=[1., 2., 3.], end_of_hole=10.,
+            surveys=np.array([[0., 0., -90.], [10., 45., -80.]]),
+        )
+        hole_uid, group_uid = hole.uid, group.uid
+    with h5py.File(path, "r+") as file:
+        storage = file[f"GEOSCIENCE/Groups/{{{group_uid}}}/Concatenated Data"]
+        surveys = storage["Surveys"][()]
+        aligned = np.empty(len(surveys), dtype=np.dtype(SURVEYS_FIELDS, align=True))
+        for name in ("Depth", "Azimuth", "Dip"):
+            aligned[name] = surveys[name]
+        aligned["Info"] = ["first", "second"]
+        del storage["Surveys"]
+        storage.create_dataset("Surveys", data=aligned)
+
+    with Workspace(path, mode="r") as ws:
+        expected = geoh5wrap(ws.get_entity(hole_uid)[0])
+    selection = hole_uid if selection_kind == "hole" else group_uid
+    actual = read_geoh5_entities(path, selection)[0]
+    if selection_kind == "group":
+        actual = actual[0]
+    assert_converted_equal(actual, expected)
+
+
 @pytest.mark.parametrize("corruption", ["bounds", "overlap", "duplicate", "missing-record"])
 def test_concatenated_malformed_storage_closes_handles(tmp_path, monkeypatch, corruption):
     path = tmp_path / "malformed.geoh5"
@@ -408,6 +438,32 @@ def test_concatenated_malformed_storage_closes_handles(tmp_path, monkeypatch, co
         read_geoh5_entities(path, holes[0])
     assert handles and all(not file.id.valid for file in handles)
     path.unlink()
+
+
+@pytest.mark.parametrize("selection_kind", ["multiple", "group"])
+@pytest.mark.parametrize("overlap", ["identical", "partial"])
+def test_concatenated_selected_holes_reject_overlapping_slices(tmp_path, selection_kind, overlap):
+    path = tmp_path / "overlap.geoh5"
+    with Workspace.create(path) as ws:
+        group = DrillholeGroup.create(ws)
+        holes = [
+            Drillhole.create(
+                ws, parent=group, collar=[float(index), 0., 0.],
+                surveys=np.array([[0., 0., -90.], [10., 0., -90.]]), end_of_hole=10.,
+            ).uid for index in range(2)
+        ]
+        group_uid = group.uid
+    with h5py.File(path, "r+") as file:
+        storage = file[f"GEOSCIENCE/Groups/{{{group_uid}}}/Concatenated Data"]
+        rows = storage["Index/Surveys"][()]
+        first, second = sorted(range(2), key=lambda index: int(rows[index]["Start index"]))
+        rows[first]["Start index"] = rows[second]["Start index"] - (overlap == "partial")
+        del storage["Index/Surveys"]
+        storage["Index"].create_dataset("Surveys", data=rows)
+
+    selection = holes if selection_kind == "multiple" else group_uid
+    with pytest.raises(ValueError, match="overlap"):
+        read_geoh5_entities(path, selection)
 
 
 @pytest.mark.parametrize("representation", ["composite", "merged"])

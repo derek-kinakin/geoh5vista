@@ -6,7 +6,9 @@ import warnings
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import Literal, overload
+from uuid import UUID
 
+import h5py
 import numpy as np
 import pyvista
 from geoh5py.data import BooleanData, Data, ReferencedData
@@ -14,7 +16,8 @@ from geoh5py.groups.drillhole import DrillholeGroup
 from geoh5py.objects.drillhole import Drillhole
 from geoh5py.shared.concatenation.drillhole import ConcatenatedDrillhole
 
-from ..io._visibility import entity_visibility, visibility_cache
+from ..io._hdf5 import project_group
+from ..io._visibility import _concatenated_records, entity_visibility, visibility_cache
 from .metadata import add_entity_metadata
 
 __all__ = (
@@ -159,8 +162,37 @@ def _key(container, name: str, uid: str | None) -> str:
     return candidate
 
 
+def _end_of_hole(hole: Drillhole) -> float | None:
+    """Read the stored extent without geoh5py's survey-setter normalization."""
+    if not hole.on_file:
+        return hole.end_of_hole
+    if isinstance(hole, ConcatenatedDrillhole):
+        metadata = hole.concatenator.concatenated_attributes
+        records = metadata["Attributes"] if metadata is not None else []
+        try:
+            matches = _concatenated_records(records, hole.uid)
+        except (KeyError, ValueError, TypeError) as error:
+            raise ValueError(f"Drillhole {hole.uid}: malformed attribute record.") from error
+        if len(matches) != 1:
+            raise ValueError(f"Drillhole {hole.uid}: expected one attribute record.")
+        return matches[0].get("End of hole")
+
+    project = project_group(hole.workspace.geoh5)
+    group = project.get(f"Objects/{{{hole.uid}}}")
+    if not isinstance(group, h5py.Group):
+        raise ValueError(f"Drillhole {hole.uid}: missing stored object group.")  # noqa: TRY004
+    try:
+        uid = UUID(str(group.attrs["ID"]).strip("{}"))
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"Drillhole {hole.uid}: malformed stored object UID.") from error
+    if uid != hole.uid:
+        raise ValueError(f"Drillhole {hole.uid}: stored object UID differs.")
+    return group.attrs.get("End of hole")
+
+
 def _sample_depths(
     hole: Drillhole,
+    intervals: dict,
     start: float,
     end: float,
     tolerance: float,
@@ -168,7 +200,6 @@ def _sample_depths(
 ) -> np.ndarray:
     if start == end:
         return np.array([start])
-    intervals = hole.intervals
     stations = intervals["depths"]
     # Stations are sorted, so only those inside the range need to be extracted.
     first = np.searchsorted(stations, start, side="right")
@@ -191,8 +222,8 @@ def _sample_depths(
     return np.concatenate(samples)
 
 
-def _geometry(hole: Drillhole, depths: np.ndarray) -> np.ndarray:
-    points = hole.desurvey(depths)
+def _geometry(hole: Drillhole, intervals: dict, depths: np.ndarray) -> np.ndarray:
+    points = hole.depths_to_xyz(intervals, depths)
     if not np.isfinite(points).all():
         raise ValueError(f"Non-finite desurvey coordinates for drillhole {hole.name!r}.")
     return points
@@ -282,7 +313,9 @@ def _add_arrays(mesh, fields: list[_Field], rows: np.ndarray, association: str):
     mesh.user_dict["geoh5"] = metadata
 
 
-def _table_mesh(hole: Drillhole, table: _Table, tolerance: float, end: float):
+def _table_mesh(
+    hole: Drillhole, table: _Table, tolerance: float, end: float, intervals: dict
+):
     locations = table.locations
     rows = np.arange(len(locations))
     if (locations < 0).any() or (locations > end).any():
@@ -306,7 +339,7 @@ def _table_mesh(hole: Drillhole, table: _Table, tolerance: float, end: float):
             rows = rows[~malformed]
             locations = locations[~malformed]
     if table.kind == "points":
-        mesh = pyvista.PolyData(_geometry(hole, locations))
+        mesh = pyvista.PolyData(_geometry(hole, intervals, locations))
         mesh.point_data["depth"] = locations
         mesh.point_data["source_row"] = table.source_rows[rows]
         association = "point"
@@ -314,14 +347,14 @@ def _table_mesh(hole: Drillhole, table: _Table, tolerance: float, end: float):
         samples, cells = [], []
         offset = 0
         for start, stop in locations:
-            sample = _sample_depths(hole, start, stop, tolerance)
+            sample = _sample_depths(hole, intervals, start, stop, tolerance)
             samples.append(sample)
             cells.extend([len(sample), *range(offset, offset + len(sample))])
             offset += len(sample)
         depths = np.concatenate(samples) if samples else np.array([])
         mesh = pyvista.PolyData(
             # One desurvey call for the whole table is much cheaper than one per interval.
-            _geometry(hole, depths) if samples else np.empty((0, 3)),
+            _geometry(hole, intervals, depths) if samples else np.empty((0, 3)),
             lines=np.asarray(cells, dtype=np.int64),
         )
         mesh.point_data["depth"] = depths
@@ -378,7 +411,9 @@ def drillhole_to_vtk(
     units. Measured-depth steps are also limited to 5 units. Missing surveys
     use geoh5py's vertical default with a warning and explicit provenance.
     Without a known extent, a collar-only hole is retained without inventing
-    a path. Sampling beyond an explicit end of hole is rejected.
+    a path. Persisted end-of-hole attributes are used even if geoh5py loads a
+    shorter last-survey depth; the source entity is not modified. Sampling
+    beyond an explicit end of hole is rejected.
     Reversed and zero-length intervals are omitted with a warning, retaining
     original row IDs and recording omitted bounds in the table metadata.
     ``representation="merged"`` requests a common-line visualization instead
@@ -410,7 +445,8 @@ def drillhole_to_vtk(
     for table in tables:
         values = np.asarray(table.locations, dtype=float).ravel()
         finite_depths.append(values[np.isfinite(values)])
-    end = hole.end_of_hole
+    stored_end = _end_of_hole(hole)
+    end = stored_end
     # geoh5py may normalize an unspecified extent to zero during creation.
     if end is None or end == 0:
         end = float(np.concatenate(finite_depths).max(initial=0))
@@ -420,6 +456,7 @@ def drillhole_to_vtk(
         extent_source = "end_of_hole"
     if not np.isfinite(end) or end < 0:
         raise ValueError(f"Invalid end of hole for drillhole {hole.name!r}.")
+    intervals = hole.compute_intervals(surveys, collar[0], end)
     result = pyvista.MultiBlock()
     add_entity_metadata(result, hole)
     metadata = result.user_dict["geoh5"]
@@ -428,7 +465,7 @@ def drillhole_to_vtk(
         "collar": collar[0].tolist(),
         "surveys": surveys.tolist(),
         "survey_source": "inferred_vertical" if inferred_survey else "stored",
-        "end_of_hole": hole.end_of_hole,
+        "end_of_hole": stored_end,
         "extent": end,
         "extent_source": extent_source,
         "curve_tolerance": curve_tolerance,
@@ -459,8 +496,8 @@ def drillhole_to_vtk(
             stacklevel=2,
         )
     if end > 0:
-        depth = _sample_depths(hole, 0, end, curve_tolerance)
-        trace = pyvista.lines_from_points(_geometry(hole, depth))
+        depth = _sample_depths(hole, intervals, 0, end, curve_tolerance)
+        trace = pyvista.lines_from_points(_geometry(hole, intervals, depth))
         trace.point_data["depth"] = depth
         trace.cell_data["from"] = depth[:-1]
         trace.cell_data["to"] = depth[1:]
@@ -476,6 +513,7 @@ def drillhole_to_vtk(
             table,
             curve_tolerance,
             end,
+            intervals,
         )
     return result if representation == "composite" else _merged_hole(hole, result)
 
@@ -515,14 +553,16 @@ def _merged_hole(
         mesh.point_data["depth"] for kind in ("intervals", "points") for mesh in composite[kind]
     ]
     if output is None:
+        intervals = hole.compute_intervals(hole.surveys, hole.collar.tolist(), end)
         depth = _sample_depths(
             hole,
+            intervals,
             0,
             end,
             composite.user_dict["geoh5"]["drillhole"]["curve_tolerance"],
             np.concatenate(extras) if extras else (),
         )
-        output = pyvista.lines_from_points(_geometry(hole, depth))
+        output = pyvista.lines_from_points(_geometry(hole, intervals, depth))
     else:
         if "depth" not in output.point_data:
             raise ValueError("The line object must have a 'depth' point data array.")

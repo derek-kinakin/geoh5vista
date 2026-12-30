@@ -20,6 +20,7 @@ from geoh5vista.io.drillhole_vtm import (
     save_drillholes,
 )
 from geoh5vista.io.readers import read_geoh5
+from geoh5vista.io.selective import read_geoh5_entities
 from geoh5vista.io.writers import write_geoh5
 
 
@@ -381,6 +382,67 @@ def test_sampling_infers_extent(tmp_path):
         result = drillhole_to_vtk(hole)
         assert result["trace"]["depth"][-1] == 35.0
         assert result.user_dict["geoh5"]["drillhole"]["extent_source"] == "sampling_and_surveys"
+
+
+@pytest.mark.parametrize("version", [1.0, 2.1])
+@pytest.mark.parametrize("reader", ["direct", "full", "selective"])
+@pytest.mark.parametrize("representation", ["composite", "merged"])
+@pytest.mark.parametrize("stored_end", [100.0, 90.0, 0.0])
+def test_stored_extent_after_final_survey_is_preserved(
+    tmp_path, version, reader, representation, stored_end
+):
+    path = tmp_path / "extended.geoh5"
+    with Workspace(path, version=version) as ws:
+        group = DrillholeGroup.create(ws)
+        hole = make_hole(
+            ws, group, surveys=np.array([[0.0, 0.0, -90.0], [80.0, 0.0, -90.0]]),
+        )
+        hole.add_data({
+            "grade": {"from-to": np.array([[80.0, 95.0]]), "values": np.array([3.0])}
+        })
+        hole.end_of_hole = stored_end
+        uid = hole.uid
+
+    original = path.read_bytes()
+
+    def convert():
+        if reader == "direct":
+            with Workspace(path, mode="r") as ws:
+                hole = ws.get_entity(uid)[0]
+                old_end = hole.end_of_hole
+                try:
+                    return drillhole_to_vtk(hole, representation=representation)
+                finally:
+                    assert hole.end_of_hole == old_end
+        if reader == "full":
+            result = read_geoh5(path, drillhole_representation=representation)[0]
+            return result[0] if representation == "composite" else result
+        return read_geoh5_entities(path, uid, drillhole_representation=representation)[0]
+
+    if stored_end == 90.0:
+        with pytest.raises(ValueError, match="outside"):
+            convert()
+    else:
+        result = convert()
+        expected_end = 95.0 if stored_end == 0.0 else 100.0
+        if representation == "composite":
+            metadata = result.user_dict["geoh5"]["drillhole"]
+            assert metadata["end_of_hole"] == stored_end
+            assert metadata["extent_source"] == (
+                "sampling_and_surveys" if stored_end == 0.0 else "end_of_hole"
+            )
+            trace = result["trace"]
+            np.testing.assert_array_equal(result["intervals"][0].cell_data["grade"], [3.0])
+        else:
+            trace = result
+            np.testing.assert_array_equal(
+                result.cell_data["grade"][result.cell_data["grade__valid"]], [3.0, 3.0, 3.0]
+            )
+        assert trace.point_data["depth"][-1] == expected_end
+        np.testing.assert_allclose(
+            trace.points[-1], [10.0, 20.0, 100.0 - expected_end], atol=2e-5
+        )
+    assert path.read_bytes() == original
 
 
 @pytest.mark.parametrize("bounds", [[[-1.0, 10.0]], [[0.0, 101.0]]])

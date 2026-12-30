@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Preserve stored drillhole end-of-hole depths when geoh5py loads a shorter
+  final survey; generate geometry using the correct extent.
+- Preserve aligned survey dtypes and reject overlapping selected drillhole
+  slices in selective reads.
+- Validate StructuredGrid block-model geometry using local scale and coordinate
+  precision, including small cells at large coordinate origins.
 - Avoid adding empty PyVista metadata to input datasets during export.
 
 - Fix Curve export of polylines and line UnstructuredGrids, preserving segment

@@ -328,6 +328,38 @@ def test_structured_grid_export_rejects_non_block_geometry(
         assert ws.get_entity("unsupported") == [None]
 
 
+def test_structured_grid_export_rejects_small_warp_at_utm_coordinates(tmp_path: Path):
+    grid = pyvista.RectilinearGrid(
+        650000.0 + np.arange(3.0),
+        5500000.0 + np.arange(3.0),
+        1200.0 + np.arange(3.0),
+    ).cast_to_structured_grid()
+    grid.points[13, 2] += 0.0001
+    with Workspace.create(tmp_path / "warped.geoh5") as ws:
+        with pytest.raises(ValueError, match="rectilinear"):
+            vtk_geom_to_blockmodel(grid, ws, "warped")
+        assert ws.get_entity("warped") == [None]
+
+
+@pytest.mark.parametrize("rotation", [0.0, 30.0])
+@pytest.mark.parametrize("origin", [(0., 0., 0.), (650000., 5500000., 1200.)])
+def test_structured_grid_export_preserves_small_cells(
+    tmp_path: Path, rotation: float, origin: tuple[float, float, float],
+):
+    grid = pyvista.RectilinearGrid(
+        origin[0] + np.array([0., 0.0002, 0.0005]),
+        origin[1] + np.array([0., 0.0003, 0.0008]),
+        origin[2] + np.array([0., 0.0004, 0.0010]),
+    ).cast_to_structured_grid()
+    grid = grid.rotate_z(rotation, point=origin, inplace=False)
+    grid.cell_data["values"] = np.arange(grid.n_cells)
+    with Workspace.create(tmp_path / "small.geoh5") as ws:
+        model = vtk_to_blockmodel(grid, ws, "small")
+        restored = blockmodel_to_vtk(model)
+        np.testing.assert_allclose(restored.points, grid.points, rtol=0, atol=1e-8)
+        np.testing.assert_array_equal(restored.cell_data["values"], grid.cell_data["values"])
+
+
 @pytest.mark.parametrize("converter", [vtk_geom_to_blockmodel, vtk_to_blockmodel])
 def test_unsupported_export_type_rejected(tmp_path: Path, converter):
     grid = pyvista.RectilinearGrid(U_DELIMITERS, V_DELIMITERS, Z_DELIMITERS)

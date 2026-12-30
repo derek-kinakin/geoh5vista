@@ -6,6 +6,7 @@ import warnings
 from bisect import bisect_left
 from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
@@ -18,7 +19,7 @@ from geoh5py.groups import Group
 from geoh5py.groups.drillhole import DrillholeGroup
 from geoh5py.io import H5Reader
 from geoh5py.io.h5_reader import safe_load_dataset
-from geoh5py.objects import ObjectBase
+from geoh5py.objects import Drillhole, ObjectBase
 from geoh5py.shared import FLOAT_NDV
 from geoh5py.shared.concatenation.concatenator import Concatenator
 from geoh5py.shared.entity import Entity
@@ -190,6 +191,15 @@ def _load_concatenator(
                 continue
             if not isinstance(values, h5py.Dataset) or values.ndim != 1:
                 raise ValueError(f"{dataset.name}: expected a one-dimensional payload.")
+            selected_ranges = sorted(
+                (int(row["Start index"]), int(row["Start index"]) + int(row["Size"]))
+                for row in selected if int(row["Size"]) > 0
+            )
+            if any(
+                next_start < end
+                for (_, end), (next_start, _) in pairwise(selected_ranges)
+            ):
+                raise ValueError(f"{dataset.name}: selected payload slices overlap.")
             pieces = []
             offset = 0
             seen = set()
@@ -220,7 +230,7 @@ def _load_concatenator(
                 pieces.append(values[start : start + size])
                 row["Start index"] = offset
                 offset += size
-            compact = np.concatenate(pieces)
+            compact = np.concatenate(pieces, dtype=values.dtype)
             if compact.dtype.kind == "f":
                 compact[compact == FLOAT_NDV] = np.nan
             if compact.dtype == object and len(compact) and isinstance(compact[0], bytes):
@@ -402,6 +412,8 @@ def read_geoh5_entities(
                 )
                 if entity is None:
                     raise ValueError(f"Cannot reconstruct entity {uid}.")
+                if isinstance(entity, Drillhole) and "end_of_hole" in attributes:
+                    entity.end_of_hole = attributes["end_of_hole"]
                 reconstructed[uid] = entity
                 if is_payload:
                     channels = entry.group.get("Data")

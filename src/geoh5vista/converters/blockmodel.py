@@ -299,8 +299,10 @@ def _structured_geom_to_blockmodel_args(vtk: pyvista.StructuredGrid) -> dict:
         np.meshgrid(u_cell_delimiters, v_cell_delimiters, z_cell_delimiters, indexing="ij"),
         axis=-1,
     )
-    scale = max(1.0, float(np.max(np.abs(points))))
-    tolerance = 1e-10 * scale
+    coordinate_scale = max(1.0, float(np.max(np.abs(points))))
+    local_scale = max(1.0, float(np.max(np.abs(local))))
+    # Account for coordinate rounding without scaling geometric error by the origin.
+    tolerance = max(4 * np.spacing(coordinate_scale), 1e-10 * local_scale)
     if not np.allclose(local, expected, rtol=0, atol=tolerance):
         raise ValueError(
             "BlockModel conversion requires a rectilinear StructuredGrid with "
