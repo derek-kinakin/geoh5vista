@@ -9,7 +9,7 @@ from geoh5py.workspace.workspace import Workspace
 from .arrays import (
     DEFAULT_COMPRESSION,
     _ordinary_referenced_metadata,
-    _validate_integer_arrays,
+    _validate_export_arrays,
     add_data_to_geoh5,
     add_data_to_vtk,
 )
@@ -123,7 +123,7 @@ def vtk_to_points(
 
     """
     referenced = _ordinary_referenced_metadata(vtk)
-    _validate_integer_arrays(vtk, referenced)
+    _validate_export_arrays(vtk, referenced)
     points = vtk_geom_to_points(
         vtk=vtk, workspace=workspace, name=name, compression=compression,
     )

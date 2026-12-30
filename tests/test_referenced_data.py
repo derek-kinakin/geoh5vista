@@ -110,6 +110,22 @@ def test_referenced_export_conflicts_preflight_batch(tmp_path):
         assert ws.get_entity("invalid") == [None]
 
 
+def test_text_preflight_checks_other_association_of_derived_label_name(tmp_path):
+    with Workspace.create(tmp_path / "source.geoh5") as ws:
+        curve = _create_object(ws, Curve)
+        curve.add_data({"rock": {
+            "type": "REFERENCED", "association": "VERTEX",
+            "values": np.array([3, 10, 3, 10]), "value_map": MAP,
+        }})
+        mesh = curve_to_vtk(curve, referenced_labels=True)
+    mesh.cell_data["rock_names"] = ["A", "a", "A", "a"]
+
+    with Workspace.create(tmp_path / "out.geoh5") as ws:
+        with pytest.raises(ValueError, match=r"rock_names.*case-insensitively"):
+            vtk_to_curve(mesh, ws, "invalid")
+        assert ws.get_entity("invalid") == [None]
+
+
 def test_referenced_labels_collision_and_unicode(tmp_path):
     with Workspace.create(tmp_path / "source.geoh5") as ws:
         obj = _create_object(ws, Points)

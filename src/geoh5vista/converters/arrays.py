@@ -400,7 +400,14 @@ def create_value_map(data: pyvista.DataSet, name: str) -> dict:
     -------
     dict
         The unique values mapped from integer keys, with 'Unknown' at key 0.
+
+    Raises
+    ------
+    ValueError
+        If text values collide case-insensitively with each other or the
+        automatically inserted 'Unknown' label.
     """
+    _validate_text_values(name, np.asarray(data[name]).ravel())
     return _value_map_from_values(data[name])
 
 
@@ -498,18 +505,41 @@ def _validate_integer_values(name: str, values: np.ndarray) -> None:
         raise ValueError(f"Integer array {name!r} exceeds the signed 32-bit geoh5 range.")
 
 
-def _validate_integer_arrays(
+def _validate_text_values(name: str, values: np.ndarray) -> None:
+    if values.dtype.kind != "U":
+        return
+    for component_name, component in _split_components(name, values):
+        labels = np.unique(component)
+        normalized = {label.lower() for label in labels}
+        if len(normalized) != len(labels) or (
+            "unknown" in normalized and "Unknown" not in labels
+        ):
+            raise ValueError(
+                f"Text array {component_name!r} has labels that collide case-insensitively "
+                "with each other or the reserved 'Unknown' label."
+            )
+
+
+def _validate_export_arrays(
     data: pyvista.DataSet, referenced: dict, *, cell_only: bool = False,
 ) -> None:
     associations = (("cell", data.cell_data),)
     if not cell_only:
         associations = (("point", data.point_data), *associations)
+    labels = {
+        (entry["vtk_association"], entry["labels_array"])
+        for entry in referenced.values() if "labels_array" in entry
+    }
     for association, arrays in associations:
         for name in arrays:
             entry = referenced.get(name)
-            if entry is not None and entry["vtk_association"] == association:
+            if (association, name) in labels or (
+                entry is not None and entry["vtk_association"] == association
+            ):
                 continue
-            _validate_integer_values(name, arrays[name])
+            values = np.asarray(arrays[name])
+            _validate_integer_values(name, values)
+            _validate_text_values(name, values)
 
 
 def _add_array_to_geoh5(
@@ -576,14 +606,15 @@ def add_data_to_geoh5(
     ------
     ValueError
         If an ordinary integer array contains values outside the signed
-        32-bit geoh5 range. Referenced codes use their separate unsigned range.
+        32-bit geoh5 range, or text labels collide case-insensitively.
+        Referenced codes use their separate unsigned range.
 
     """
-    referenced = (
-        _ordinary_referenced_metadata(data, surface=isinstance(output, Surface))
-        if _referenced is None else _referenced
-    )
-    _validate_integer_arrays(data, referenced)
+    if _referenced is None:
+        referenced = _ordinary_referenced_metadata(data, surface=isinstance(output, Surface))
+        _validate_export_arrays(data, referenced)
+    else:
+        referenced = _referenced
     for entry in referenced.values():
         if output.get_data(entry["name"]):
             raise ValueError(f"Referenced output name {entry['name']!r} already exists.")
@@ -663,8 +694,8 @@ def add_grid_data_to_geoh5(
     ------
     ValueError
         If an ordinary integer cell array contains values outside the signed
-        32-bit geoh5 range, or if point data is present. Referenced codes use
-        their separate unsigned range.
+        32-bit geoh5 range, text labels collide case-insensitively, or point
+        data is present. Referenced codes use their separate unsigned range.
 
     """
     if data.point_data:
@@ -672,8 +703,11 @@ def add_grid_data_to_geoh5(
             "BlockModel cannot store point data; convert point arrays to cell data before export."
         )
     n_u, n_v, n_z = output.shape
-    referenced = _referenced_grid_metadata(data) if _referenced is None else _referenced
-    _validate_integer_arrays(data, referenced, cell_only=True)
+    if _referenced is None:
+        referenced = _referenced_grid_metadata(data)
+        _validate_export_arrays(data, referenced, cell_only=True)
+    else:
+        referenced = _referenced
     derived_labels = {
         entry["labels_array"] for entry in referenced.values() if "labels_array" in entry
     }

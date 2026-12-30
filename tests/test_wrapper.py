@@ -470,6 +470,68 @@ def test_export_rejects_wide_integer_values_before_creating_entity(
     ("kind", "association"),
     [
         ("points", "point_data"),
+        ("curve", "point_data"),
+        ("curve", "cell_data"),
+        ("surface", "point_data"),
+        ("surface", "cell_data"),
+        ("grid2d", "cell_data"),
+        ("blockmodel", "cell_data"),
+        ("structured", "cell_data"),
+    ],
+)
+@pytest.mark.parametrize("labels", [["A", "a"], ["Unknown", "unknown"], ["unknown", "B"]])
+def test_export_rejects_case_colliding_labels_before_creating_entity(
+    tmp_path: Path, kind: str, association: str, labels: list[str],
+):
+    mesh = _roundtrip_mesh(kind)
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    getattr(mesh, association)["labels"] = np.resize(labels, count)
+    path = tmp_path / "out.geoh5"
+
+    with pytest.raises(ValueError, match=r"labels.*case-insensitively"):
+        write_geoh5(mesh, path, entity_name="invalid")
+
+    with Workspace(path, mode="r") as ws:
+        assert ws.get_entity("invalid") == [None]
+
+
+@pytest.mark.parametrize(
+    "kind", ["points", "curve", "surface", "grid2d", "blockmodel", "structured"]
+)
+def test_text_components_roundtrip_with_case_differences_between_components(
+    tmp_path: Path, kind: str,
+):
+    mesh = _roundtrip_mesh(kind)
+    association = "point_data" if kind in ("points", "curve", "surface") else "cell_data"
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    values = np.resize(np.array(["A", "a", "B", "b"]), (count, 2))
+    getattr(mesh, association)["labels"] = values
+    path = tmp_path / "out.geoh5"
+
+    write_geoh5(mesh, path, entity_name="model")
+    restored = read_geoh5(path, referenced_labels=True)["model"]
+
+    arrays = getattr(restored, association)
+    np.testing.assert_array_equal(arrays["labels_0_names"], values[:, 0])
+    np.testing.assert_array_equal(arrays["labels_1_names"], values[:, 1])
+
+
+def test_export_rejects_case_collision_in_one_text_component(tmp_path: Path):
+    mesh = _roundtrip_mesh("points")
+    mesh.point_data["labels"] = np.array([["ok", "A"], ["ok", "a"]] * 2)
+    path = tmp_path / "out.geoh5"
+
+    with pytest.raises(ValueError, match=r"labels_1.*case-insensitively"):
+        write_geoh5(mesh, path, entity_name="invalid")
+
+    with Workspace(path, mode="r") as ws:
+        assert ws.get_entity("invalid") == [None]
+
+
+@pytest.mark.parametrize(
+    ("kind", "association"),
+    [
+        ("points", "point_data"),
         ("curve", "cell_data"),
         ("surface", "point_data"),
         ("grid2d", "cell_data"),

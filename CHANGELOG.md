@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject case-insensitive text-label collisions on export instead of silently
+  renaming categorical values, including collisions with `Unknown`.
 - Reject invalid or wholly degenerate triangular surfaces before export, matching
   surface import validation.
 - Preserve vertex- and cell-associated measurements named like survey or

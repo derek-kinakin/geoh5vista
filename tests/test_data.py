@@ -55,6 +55,30 @@ def test_wide_integer_preflight_does_not_modify_existing_entity(tmp_path, grid):
         assert not target.get_data("wide")
 
 
+@pytest.mark.parametrize("grid", [False, True])
+def test_text_preflight_does_not_modify_existing_entity(tmp_path, grid):
+    with Workspace.create(tmp_path / "existing.geoh5") as ws:
+        if grid:
+            target = BlockModel.create(
+                ws, u_cell_delimiters=np.arange(3.0),
+                v_cell_delimiters=np.arange(3.0), z_cell_delimiters=np.arange(3.0),
+            )
+            mesh = pyvista.ImageData(dimensions=(3, 3, 3))
+            arrays, convert, count = mesh.cell_data, add_grid_data_to_geoh5, mesh.n_cells
+        else:
+            target = Points.create(ws, vertices=VERTICES)
+            mesh = pyvista.PointSet(VERTICES)
+            arrays, convert, count = mesh.point_data, add_data_to_geoh5, mesh.n_points
+        arrays["good"] = np.ones(count, dtype=np.int32)
+        arrays["labels"] = np.resize(["A", "a"], count)
+
+        with pytest.raises(ValueError, match=r"labels.*case-insensitively"):
+            convert(target, mesh)
+
+        assert not target.get_data("good")
+        assert not target.get_data("labels")
+
+
 def test_curve_import_preserves_association_when_point_and_cell_counts_match(tmp_path: Path):
     source = tmp_path / "loop.geoh5"
     with Workspace.create(source) as ws:
@@ -131,6 +155,21 @@ def test_create_value_map_strings(values, expected):
     mesh = pyvista.PointSet(VERTICES)
     mesh.point_data["labels"] = values
     assert create_value_map(mesh, "labels") == expected
+
+
+@pytest.mark.parametrize("values", [["A", "a"], ["unknown", "B"]])
+def test_create_value_map_rejects_colliding_strings(values):
+    mesh = pyvista.PointSet(VERTICES)
+    mesh.point_data["labels"] = values
+    with pytest.raises(ValueError, match=r"labels.*case-insensitively"):
+        create_value_map(mesh, "labels")
+
+
+def test_create_value_map_validates_all_components_in_its_single_map():
+    mesh = pyvista.PointSet(VERTICES)
+    mesh.point_data["labels"] = np.array([["A", "a"], ["B", "b"]])
+    with pytest.raises(ValueError, match="case-insensitively"):
+        create_value_map(mesh, "labels")
 
 
 @pytest.mark.parametrize("labels", [["zebra", "apple"], ["Unknown", "apple"]])

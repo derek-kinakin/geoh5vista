@@ -12,7 +12,7 @@ from geoh5py.workspace.workspace import Workspace
 from .arrays import (
     DEFAULT_COMPRESSION,
     _referenced_grid_metadata,
-    _validate_integer_arrays,
+    _validate_export_arrays,
     add_data_to_vtk_grid,
     add_grid_data_to_geoh5,
 )
@@ -464,7 +464,7 @@ def vtk_to_blockmodel(
         else {}
     )
     if isinstance(vtk, (pyvista.ImageData, pyvista.StructuredGrid)):
-        _validate_integer_arrays(vtk, referenced, cell_only=True)
+        _validate_export_arrays(vtk, referenced, cell_only=True)
     blockmodel = vtk_geom_to_blockmodel(
         vtk=vtk, workspace=workspace, name=name, compression=compression,
     )

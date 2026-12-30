@@ -238,7 +238,12 @@ malformed metadata/labels raise an error. If codes are edited with labels
 present, update the labels too (or remove both the label array and its
 `labels_array` metadata entry). Relationships are never inferred from suffixes.
 Without referenced metadata, export retains its existing behavior: numeric and
-text arrays are written as independent channels. Referenced output names that
+text arrays are written as independent channels. Text arrays become referenced
+channels with an `Unknown` entry at code 0. Labels within each component must
+be unique ignoring case and must not differ only by case from `Unknown`;
+otherwise export raises `ValueError` rather than silently changing labels.
+The public `create_value_map` helper applies this rule to its single combined
+map. Referenced output names that
 would collide with another output channel (including split components and
 Curve's generated `Line Index`) are rejected rather than silently renamed.
 Batch writes preflight referenced metadata before opening the workspace but are

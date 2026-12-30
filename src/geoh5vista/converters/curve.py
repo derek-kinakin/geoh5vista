@@ -10,7 +10,7 @@ from geoh5py.workspace.workspace import Workspace
 from .arrays import (
     DEFAULT_COMPRESSION,
     _ordinary_referenced_metadata,
-    _validate_integer_arrays,
+    _validate_export_arrays,
     add_data_to_geoh5,
     add_data_to_vtk,
 )
@@ -161,7 +161,7 @@ def vtk_to_curve(
     """
     vtk = _line_segments(vtk)
     referenced = _ordinary_referenced_metadata(vtk)
-    _validate_integer_arrays(vtk, referenced)
+    _validate_export_arrays(vtk, referenced)
     curve = vtk_geom_to_curve(vtk=vtk, workspace=workspace, name=name, compression=compression)
     curve = add_data_to_geoh5(curve, vtk, compression=compression, _referenced=referenced)
     curve = restore_entity_metadata(curve, vtk, name=curve.name if name is not None else None)
