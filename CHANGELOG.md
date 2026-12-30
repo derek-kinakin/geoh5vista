@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.18.0 - 2026-12-29
 
 - **Breaking:** block-model referenced data now loads numeric codes without
   expanded `<name>_names` arrays. Pass `referenced_labels=True` to restore
