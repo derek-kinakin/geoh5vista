@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Avoid accumulating generated Curve `Line Index` channels on repeated
+  round trips while preserving source-authored and edited arrays.
 - Reject case-insensitive text-label collisions on export instead of silently
   renaming categorical values, including collisions with `Unknown`.
 - Reject invalid or wholly degenerate triangular surfaces before export, matching

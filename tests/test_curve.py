@@ -12,7 +12,10 @@ from geoh5vista.converters.curve import (
     curve_geom_to_vtk,
     curve_to_vtk,
     vtk_geom_to_curve,
+    vtk_to_curve,
 )
+from geoh5vista.io.readers import read_geoh5
+from geoh5vista.io.writers import write_geoh5
 
 # ---------------------------------------------------------------------------
 # Known geometry shared across all tests
@@ -188,3 +191,76 @@ def test_round_trip_geometry(tmp_path: Path):
         result = vtk_geom_to_curve(vtk, ws, "crv_rt")
         np.testing.assert_allclose(result.vertices, VERTICES)
         np.testing.assert_array_equal(result.cells, CELLS)
+
+
+def test_generated_line_index_does_not_accumulate_across_persisted_roundtrips(tmp_path: Path):
+    source = tmp_path / "source.geoh5"
+    with Workspace.create(source) as ws:
+        Curve.create(ws, name="curve", vertices=VERTICES, cells=CELLS)
+
+    for iteration in range(3):
+        mesh = read_geoh5(source)["curve"]
+        before = mesh.cell_data["Line Index"].copy()
+        if iteration == 0:
+            path = tmp_path / "curve.vtp"
+            mesh.save(path)
+            mesh = pyvista.read(path)
+        metadata = dict(mesh.user_dict["geoh5"])
+        active_scalars = mesh.active_scalars_info
+        destination = tmp_path / f"roundtrip-{iteration}.geoh5"
+        write_geoh5(mesh, destination, entity_name="curve")
+        np.testing.assert_array_equal(mesh.cell_data["Line Index"], before)
+        assert mesh.user_dict["geoh5"] == metadata
+        assert mesh.active_scalars_info == active_scalars
+        with Workspace(destination, mode="r") as ws:
+            assert not ws.get_entity("curve")[0].get_data("Line Index")
+        source = destination
+
+
+@pytest.mark.parametrize("change", ["edit", "remove_metadata"])
+def test_edited_or_unmarked_line_index_is_exported(tmp_path: Path, change: str):
+    with Workspace.create(tmp_path / "source.geoh5") as ws:
+        curve = Curve.create(ws, vertices=VERTICES, cells=CELLS)
+        mesh = curve_to_vtk(curve)
+    if change == "edit":
+        mesh.cell_data["Line Index"][:] = [4, 5, 6]
+    else:
+        metadata = mesh.user_dict["geoh5"]
+        del metadata["curve"]
+        mesh.user_dict["geoh5"] = metadata
+    expected = mesh.cell_data["Line Index"].copy()
+    with Workspace.create(tmp_path / "out.geoh5") as ws:
+        curve = vtk_to_curve(mesh, ws, "out")
+        np.testing.assert_array_equal(curve.get_data("Line Index")[0].values, expected)
+
+
+def test_source_line_index_names_are_preserved_without_derived_collision(tmp_path: Path):
+    with Workspace.create(tmp_path / "source.geoh5") as ws:
+        curve = Curve.create(ws, name="curve", vertices=VERTICES, cells=CELLS)
+        curve.add_data({
+            "line index": {"association": "CELL", "values": np.array([4, 5, 6])},
+            "Line Index [derived]": {"association": "CELL", "values": np.array([7, 8, 9])},
+        })
+        mesh = curve_to_vtk(curve)
+    derived = mesh.user_dict["geoh5"]["curve"]["line_index"]["name"]
+    assert derived == "Line Index [derived] 2"
+    path = tmp_path / "out.geoh5"
+    write_geoh5(mesh, path, entity_name="curve")
+    with Workspace(path, mode="r") as ws:
+        curve = ws.get_entity("curve")[0]
+        np.testing.assert_array_equal(curve.get_data("line index")[0].values, [4, 5, 6])
+        np.testing.assert_array_equal(curve.get_data("Line Index [derived]")[0].values, [7, 8, 9])
+        assert not curve.get_data(derived)
+
+
+def test_invalid_line_index_provenance_fails_before_entity_creation(tmp_path: Path):
+    with Workspace.create(tmp_path / "source.geoh5") as ws:
+        curve = Curve.create(ws, vertices=VERTICES, cells=CELLS)
+        mesh = curve_to_vtk(curve)
+    metadata = mesh.user_dict["geoh5"]
+    metadata["curve"]["line_index"]["digest"] = None
+    mesh.user_dict["geoh5"] = metadata
+    with Workspace.create(tmp_path / "out.geoh5") as ws:
+        with pytest.raises(TypeError, match="Line Index metadata"):
+            vtk_to_curve(mesh, ws, "invalid")
+        assert ws.get_entity("invalid") == [None]

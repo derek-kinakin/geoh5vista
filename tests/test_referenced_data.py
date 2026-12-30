@@ -235,7 +235,7 @@ def test_unrelated_names_suffix_not_skipped_on_export(tmp_path):
         assert out.get_data("unrelated_names")
 
 
-def test_curve_line_index_collision_preserves_source_and_rejects_export(tmp_path):
+def test_curve_line_index_collision_preserves_source_on_export(tmp_path):
     with Workspace.create(tmp_path / "source.geoh5") as ws:
         obj = _create_object(ws, Curve)
         obj.add_data({"Line Index": {
@@ -245,14 +245,20 @@ def test_curve_line_index_collision_preserves_source_and_rejects_export(tmp_path
         mesh = curve_to_vtk(obj)
     entries = mesh.user_dict["geoh5"]["arrays"]
     name = next(iter(entries))
-    assert name != "Line Index"
+    assert name == "Line Index"
     assert entries[name]["name"] == "Line Index"
     np.testing.assert_array_equal(mesh.cell_data[name], [3, 10, 3, 10])
-    assert "Line Index" in mesh.cell_data
-    with Workspace.create(tmp_path / "out.geoh5") as ws:
-        with pytest.raises(ValueError, match="collides"):
-            vtk_to_curve(mesh, ws, "out")
-        assert ws.get_entity("out") == [None]
+    derived = mesh.user_dict["geoh5"]["curve"]["line_index"]["name"]
+    assert derived != name
+    assert derived in mesh.cell_data
+    path = tmp_path / "out.geoh5"
+    write_geoh5(mesh, path, entity_name="out")
+    with Workspace(path, mode="r") as ws:
+        curve = ws.get_entity("out")[0]
+        data = curve.get_data("Line Index")[0]
+        np.testing.assert_array_equal(data.values, [3, 10, 3, 10])
+        assert {int(k): str(v) for k, v in data.value_map.map} == MAP
+        assert not curve.get_data(derived)
 
 
 def test_same_source_name_on_both_associations_is_not_lost(tmp_path):

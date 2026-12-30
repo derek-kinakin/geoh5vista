@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
+
 import numpy as np
 import pyvista
 from geoh5py.objects.curve import Curve
@@ -14,7 +16,7 @@ from .arrays import (
     add_data_to_geoh5,
     add_data_to_vtk,
 )
-from .metadata import add_entity_metadata, restore_entity_metadata
+from .metadata import _read_user_dict, add_entity_metadata, restore_entity_metadata
 
 __all__ = (
     "curve_geom_to_vtk",
@@ -24,8 +26,19 @@ __all__ = (
 )
 
 
+def _array_digest(values: np.ndarray) -> str:
+    values = np.ascontiguousarray(values)
+    digest = sha256()
+    digest.update(f"{values.dtype.str}:{values.shape}:".encode("ascii"))
+    digest.update(memoryview(values).cast("B"))
+    return digest.hexdigest()
+
+
 def curve_geom_to_vtk(crv: Curve) -> pyvista.PolyData:
-    """Convert the curve geometry to a ``pyvista.PolyData`` object.
+    """Convert curve geometry to PolyData with a generated Line Index array.
+
+    Provenance for the generated cell array is stored in ``user_dict`` so
+    unchanged indices are not exported as native observations.
 
     Parameters
     ----------
@@ -47,6 +60,10 @@ def curve_geom_to_vtk(crv: Curve) -> pyvista.PolyData:
 
     indices = output.connectivity().cell_data["RegionId"]
     output.cell_data["Line Index"] = indices
+    output.user_dict["geoh5"] = {
+        "schema_version": 1,
+        "curve": {"line_index": {"name": "Line Index", "digest": _array_digest(indices)}},
+    }
 
     return output
 
@@ -55,6 +72,7 @@ def curve_to_vtk(crv: Curve, *, referenced_labels: bool = False) -> pyvista.Poly
     """Convert a ``geoh5py.objects.curve.Curve`` to a ``pyvista.PolyData`` object.
 
     This function converts the geometry and transfers supported associated data.
+    The generated Line Index is renamed if it would collide with a source name.
 
     Parameters
     ----------
@@ -72,6 +90,20 @@ def curve_to_vtk(crv: Curve, *, referenced_labels: bool = False) -> pyvista.Poly
 
     # Now add data to lines:
     output = curve_geom_to_vtk(crv)
+    source_names = {child.name.casefold() for child in crv.children}
+    generated_name = "Line Index"
+    if generated_name.casefold() in source_names:
+        generated_name = "Line Index [derived]"
+        suffix = 2
+        while generated_name.casefold() in source_names:
+            generated_name = f"Line Index [derived] {suffix}"
+            suffix += 1
+    if generated_name != "Line Index":
+        output.cell_data[generated_name] = output.cell_data["Line Index"]
+        del output.cell_data["Line Index"]
+        metadata = output.user_dict["geoh5"]
+        metadata["curve"]["line_index"]["name"] = generated_name
+        output.user_dict["geoh5"] = metadata
     output = add_data_to_vtk(output, crv, referenced_labels=referenced_labels)
     output = add_entity_metadata(output, crv)
 
@@ -134,6 +166,26 @@ def _line_segments(
     return vtk
 
 
+def _without_unchanged_line_index(
+    vtk: pyvista.PolyData | pyvista.UnstructuredGrid,
+) -> pyvista.PolyData | pyvista.UnstructuredGrid:
+    metadata = _read_user_dict(vtk).get("geoh5", {})
+    if not isinstance(metadata, dict) or "curve" not in metadata:
+        return vtk
+    curve = metadata["curve"]
+    if not isinstance(curve, dict) or not isinstance(curve.get("line_index"), dict):
+        raise TypeError("Invalid generated Curve Line Index metadata.")
+    entry = curve["line_index"]
+    name, digest = entry.get("name"), entry.get("digest")
+    if not isinstance(name, str) or not isinstance(digest, str):
+        raise TypeError("Invalid generated Curve Line Index metadata.")
+    if name not in vtk.cell_data or _array_digest(vtk.cell_data[name]) != digest:
+        return vtk
+    vtk = vtk.copy(deep=False)
+    del vtk.cell_data[name]
+    return vtk
+
+
 def vtk_to_curve(
     vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str, *,
     compression: int = DEFAULT_COMPRESSION,
@@ -143,6 +195,8 @@ def vtk_to_curve(
     This calls ``vtk_geom_to_curve`` and transfers supported arrays and
     display metadata to the created entity. Polylines are split into
     two-point segments, with cell data repeated for each segment.
+    An unchanged, provenance-marked generated Line Index is not written;
+    edited or unmarked arrays are exported as ordinary data.
 
     Parameters
     ----------
@@ -159,7 +213,7 @@ def vtk_to_curve(
         The newly created curve.
 
     """
-    vtk = _line_segments(vtk)
+    vtk = _line_segments(_without_unchanged_line_index(vtk))
     referenced = _ordinary_referenced_metadata(vtk)
     _validate_export_arrays(vtk, referenced)
     curve = vtk_geom_to_curve(vtk=vtk, workspace=workspace, name=name, compression=compression)

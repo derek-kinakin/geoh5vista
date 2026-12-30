@@ -48,6 +48,7 @@ def add_entity_metadata[T: pyvista.DataObject](output: T, entity: ObjectBase | G
 
     The metadata is stored in ``output.user_dict["geoh5"]`` as a nested
     dictionary containing schema version, source, and display information.
+    Existing referenced-array and generated Curve metadata are preserved.
     Visibility is the entity's stored checkbox, independent of views and parents.
     A missing attribute defaults to True; malformed stored values raise ValueError.
 
@@ -84,8 +85,9 @@ def add_entity_metadata[T: pyvista.DataObject](output: T, entity: ObjectBase | G
             "visible": entity_visibility(entity),
         },
     }
-    if "arrays" in existing:
-        metadata["arrays"] = existing["arrays"]
+    for key in ("arrays", "curve"):
+        if key in existing:
+            metadata[key] = existing[key]
     output.user_dict["geoh5"] = metadata
     return output
 

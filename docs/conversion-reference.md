@@ -108,6 +108,15 @@ Converted workspace blocks have unique keys even when source names collide.
 The original entity name and UID remain in the block's `user_dict["geoh5"]`
 display and source metadata.
 
+Curve imports add a cell array named `Line Index` for connected components.
+If a native channel already uses that name (ignoring case), the generated
+array receives a unique `Line Index [derived]` name instead. Its name and
+content fingerprint are recorded in `user_dict["geoh5"]["curve"]`. Curve
+export omits it only when that metadata survives and the array is unchanged;
+edited arrays and arrays without provenance are written as ordinary data.
+Filters that alter the array or discard metadata can therefore cause it to be
+exported. Native `Line Index` channels remain separate and are preserved.
+
 Grid2D imports represent native cells, not point samples: ImageData has
 `(u_count + 1, v_count + 1, 1)` points and `u_count * v_count` cells, with
 native numeric/referenced values in `cell_data` in U-fastest order. The first
@@ -243,9 +252,8 @@ channels with an `Unknown` entry at code 0. Labels within each component must
 be unique ignoring case and must not differ only by case from `Unknown`;
 otherwise export raises `ValueError` rather than silently changing labels.
 The public `create_value_map` helper applies this rule to its single combined
-map. Referenced output names that
-would collide with another output channel (including split components and
-Curve's generated `Line Index`) are rejected rather than silently renamed.
+map. Referenced output names that would collide with another output channel
+(including split components) are rejected rather than silently renamed.
 Batch writes preflight referenced metadata before opening the workspace but are
 not transactional: other errors can occur after earlier objects are written.
 
