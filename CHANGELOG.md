@@ -1,5 +1,12 @@
 # Release notes
 
+## Unreleased
+
+- **Breaking:** Points, Curve, Surface, and Grid2D referenced data now loads
+  numeric codes and the complete main value map without expanded text arrays.
+  Pass `referenced_labels=True` to restore labels. Export reconstructs native
+  referenced channels from the codes and map in `user_dict["geoh5"]`.
+
 ## 0.18.0 - 2026-12-29
 
 - **Breaking:** block-model referenced data now loads numeric codes without

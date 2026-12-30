@@ -106,7 +106,8 @@ def test_public_readers_and_geometry_only(tmp_path):
         )
         np.testing.assert_array_equal(mesh.cell_data["id"], np.arange(6))
         np.testing.assert_array_equal(mesh.cell_data["rock"], [1, 2, 1, 2, 1, 2])
-        assert "rock_names" in mesh.cell_data
+        assert "rock_names" not in mesh.cell_data
+        assert mesh.user_dict["geoh5"]["arrays"]["rock"]["value_map"]["1"] == "A"
 
 
 @pytest.mark.parametrize("normal_sign", [1.0, -1.0])

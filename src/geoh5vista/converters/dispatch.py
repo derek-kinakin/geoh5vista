@@ -47,7 +47,7 @@ def geoh5wrap(
     data : geoh5py.objects.object_base.ObjectBase
         The geoh5py data object to wrap.
     referenced_labels : bool, optional
-        Expand block-model referenced codes into text arrays. Default is False.
+        Expand referenced codes into text arrays for supported objects. Default is False.
 
     Returns
     -------
@@ -67,7 +67,7 @@ def geoh5wrap(
         converter = GEOH5WRAPPERS.get(key)
         if converter is None:
             raise RuntimeError(f"Data of type ({key}) is not  currently supported.")
-        if key == "BlockModel":
+        if key in {"BlockModel", "Points", "Curve", "Surface", "Grid2D"}:
             return converter(data, referenced_labels=referenced_labels)
         return converter(data)
 
@@ -89,7 +89,7 @@ def entities_to_vtk(
     entity_list : list
         A list of geoh5py entities to convert.
     referenced_labels : bool, optional
-        Expand block-model referenced codes into text arrays. Default is False.
+        Expand referenced codes into text arrays for supported objects. Default is False.
 
     Returns
     -------

@@ -8,7 +8,12 @@ from geoh5py.objects.grid2d import Grid2D
 from geoh5py.shared.utils import xy_rotation_matrix, yz_rotation_matrix
 from geoh5py.workspace.workspace import Workspace
 
-from .arrays import DEFAULT_COMPRESSION, add_data_to_geoh5, add_data_to_vtk
+from .arrays import (
+    DEFAULT_COMPRESSION,
+    _ordinary_referenced_metadata,
+    add_data_to_geoh5,
+    add_data_to_vtk,
+)
 from .metadata import add_entity_metadata, restore_entity_metadata
 
 __all__ = (
@@ -70,7 +75,7 @@ def grid2d_geom_to_vtk(grd: Grid2D) -> pyvista.ImageData:
     return output
 
 
-def grid2d_to_vtk(grd: Grid2D) -> pyvista.DataSet:
+def grid2d_to_vtk(grd: Grid2D, *, referenced_labels: bool = False) -> pyvista.DataSet:
     """Convert a ``geoh5py.objects.grid2d.Grid2D`` to a ``pyvista.DataSet`` object.
 
     Native cell values are stored in ``cell_data``, in U-fastest order.
@@ -80,6 +85,8 @@ def grid2d_to_vtk(grd: Grid2D) -> pyvista.DataSet:
     ----------
     grd : geoh5py.objects.grid2d.Grid2D
         The 2D grid to convert.
+    referenced_labels : bool, optional
+        Expand referenced codes into text arrays. Default is False.
 
     Returns
     -------
@@ -88,7 +95,7 @@ def grid2d_to_vtk(grd: Grid2D) -> pyvista.DataSet:
 
     """
     output = grid2d_geom_to_vtk(grd)
-    output = add_data_to_vtk(output, grd)
+    output = add_data_to_vtk(output, grd, referenced_labels=referenced_labels)
     output = add_entity_metadata(output, grd)
 
     return output
@@ -200,9 +207,10 @@ def vtk_to_grid2d(
         raise ValueError(
             "Grid2D cannot store point data; convert point arrays to cell data before export."
         )
+    referenced = _ordinary_referenced_metadata(vtk)
     grid2d = vtk_geom_to_grid2d(
         vtk=vtk, workspace=workspace, name=name, compression=compression,
     )
-    grid2d = add_data_to_geoh5(grid2d, vtk, compression=compression)
+    grid2d = add_data_to_geoh5(grid2d, vtk, compression=compression, _referenced=referenced)
     grid2d = restore_entity_metadata(grid2d, vtk)
     return grid2d
