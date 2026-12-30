@@ -303,7 +303,7 @@ def read_geoh5_entities(
     Overlaps are deduplicated and results use deterministic hierarchy order.
     H5Reader supplies native attributes and types; concatenated indices and
     selected payload slices are read with h5py. All selected channels are retained.
-    Set ``referenced_labels=True`` to expand block-model codes to text arrays.
+    Set ``referenced_labels=True`` to expand supported referenced codes to text arrays.
 
     The source is opened read-only. Entities are reconstructed in an owned
     in-memory workspace using public APIs; only detached PyVista blocks escape.

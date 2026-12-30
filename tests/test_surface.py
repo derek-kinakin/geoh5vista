@@ -168,8 +168,8 @@ def test_referenced_cell_labels_full_selective_and_export(tmp_path: Path):
         uid = surface.uid
 
     with Workspace(source) as ws:
-        full = surface_to_vtk(ws.get_entity(uid)[0])
-    selected = read_geoh5_entities(source, uid)[0]
+        full = surface_to_vtk(ws.get_entity(uid)[0], referenced_labels=True)
+    selected = read_geoh5_entities(source, uid, referenced_labels=True)[0]
     for mesh in (full, selected):
         np.testing.assert_array_equal(mesh.cell_data["rock"], codes)
         np.testing.assert_array_equal(mesh.cell_data["rock_names"], labels[::-1])
@@ -180,9 +180,9 @@ def test_referenced_cell_labels_full_selective_and_export(tmp_path: Path):
         exported = ws.get_entity(exported_uid)[0]
         assert exported.get_data("rock")[0].association.name == "CELL"
         np.testing.assert_array_equal(exported.get_data("rock")[0].values, codes)
-        names = exported.get_data("rock_names")[0]
-        assert names.association.name == "CELL"
-        np.testing.assert_array_equal(names.value_map.map_values(names.values), labels[::-1])
+        assert not exported.get_data("rock_names")
+        rock = exported.get_data("rock")[0]
+        np.testing.assert_array_equal(rock.value_map.map_values(rock.values), labels[::-1])
 
 
 @pytest.mark.parametrize("selective", [False, True])
@@ -197,12 +197,12 @@ def test_referenced_cell_unicode_labels_raise(tmp_path: Path, selective: bool):
             }
         })
         uid = surface.uid
-    with pytest.raises(UnicodeEncodeError):
+    with pytest.raises(ValueError, match="non-ASCII"):
         if selective:
-            read_geoh5_entities(path, uid)
+            read_geoh5_entities(path, uid, referenced_labels=True)
         else:
             with Workspace(path) as ws:
-                surface_to_vtk(ws.get_entity(uid)[0])
+                surface_to_vtk(ws.get_entity(uid)[0], referenced_labels=True)
 
 
 # ---------------------------------------------------------------------------

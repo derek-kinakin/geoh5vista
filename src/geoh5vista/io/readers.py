@@ -61,7 +61,7 @@ def read_geoh5(
     curve_tolerance : float, optional
         Maximum drillhole circular-arc chord error in workspace distance units.
     referenced_labels : bool, optional
-        Expand block-model referenced codes into text arrays. Default is False.
+        Expand referenced codes into text arrays for supported objects. Default is False.
 
     Returns
     -------

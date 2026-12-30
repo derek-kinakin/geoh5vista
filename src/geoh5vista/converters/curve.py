@@ -7,7 +7,12 @@ import pyvista
 from geoh5py.objects.curve import Curve
 from geoh5py.workspace.workspace import Workspace
 
-from .arrays import DEFAULT_COMPRESSION, add_data_to_geoh5, add_data_to_vtk
+from .arrays import (
+    DEFAULT_COMPRESSION,
+    _ordinary_referenced_metadata,
+    add_data_to_geoh5,
+    add_data_to_vtk,
+)
 from .metadata import add_entity_metadata, restore_entity_metadata
 
 __all__ = (
@@ -45,7 +50,7 @@ def curve_geom_to_vtk(crv: Curve) -> pyvista.PolyData:
     return output
 
 
-def curve_to_vtk(crv: Curve) -> pyvista.PolyData:
+def curve_to_vtk(crv: Curve, *, referenced_labels: bool = False) -> pyvista.PolyData:
     """Convert a ``geoh5py.objects.curve.Curve`` to a ``pyvista.PolyData`` object.
 
     This function converts the curve geometry and transfers all associated data.
@@ -54,6 +59,8 @@ def curve_to_vtk(crv: Curve) -> pyvista.PolyData:
     ----------
     crv : geoh5py.objects.curve.Curve
         The curve to convert.
+    referenced_labels : bool, optional
+        Expand referenced codes into text arrays. Default is False.
 
     Returns
     -------
@@ -64,7 +71,7 @@ def curve_to_vtk(crv: Curve) -> pyvista.PolyData:
 
     # Now add data to lines:
     output = curve_geom_to_vtk(crv)
-    output = add_data_to_vtk(output, crv)
+    output = add_data_to_vtk(output, crv, referenced_labels=referenced_labels)
     output = add_entity_metadata(output, crv)
 
     return output
@@ -134,7 +141,8 @@ def vtk_to_curve(
         The newly created curve.
 
     """
+    referenced = _ordinary_referenced_metadata(vtk)
     curve = vtk_geom_to_curve(vtk=vtk, workspace=workspace, name=name, compression=compression)
-    curve = add_data_to_geoh5(curve, vtk, compression=compression)
+    curve = add_data_to_geoh5(curve, vtk, compression=compression, _referenced=referenced)
     curve = restore_entity_metadata(curve, vtk, name=name)
     return curve

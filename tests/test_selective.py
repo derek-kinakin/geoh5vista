@@ -84,7 +84,7 @@ def test_selected_object_data_metadata_and_detachment(tmp_path, monkeypatch, kin
         owned_handles.append(workspace.geoh5)
 
     monkeypatch.setattr(Workspace, "__init__", no_source_workspace)
-    result = read_geoh5_entities(path, str(uid))
+    result = read_geoh5_entities(path, str(uid), referenced_labels=True)
     assert owned_handles and all(not handle.id.valid for handle in owned_handles)
     assert len(result) == 1
     mesh = result[0]
