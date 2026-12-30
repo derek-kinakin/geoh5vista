@@ -15,6 +15,18 @@ __all__ = (
 )
 
 
+def _unique_name(container, name: str, uid: str | None) -> str:
+    if name not in container:
+        return name
+    base = f"{name} [{uid or 'source'}]"
+    candidate = base
+    index = 2
+    while candidate in container:
+        candidate = f"{base} {index}"
+        index += 1
+    return candidate
+
+
 def _read_user_dict(data: pyvista.DataSet) -> dict:
     """Isolate PyVista's field-data initialization on a shallow copy."""
     return dict(data.copy(deep=False).user_dict)

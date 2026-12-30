@@ -11,7 +11,8 @@ from geoh5py.data.numeric_data import NumericData
 from geoh5py.objects.block_model import BlockModel
 from geoh5py.workspace import Workspace
 
-from geoh5vista import geoh5wrap, read_geoh5, read_geoh5_entities
+from geoh5vista import geoh5wrap, read_geoh5, read_geoh5_entities, vtkwrap, write_geoh5
+from geoh5vista.converters.arrays import add_grid_data_to_geoh5
 from geoh5vista.converters.blockmodel import (
     blockmodel_grid_geom_to_image_vtk,
     blockmodel_grid_geom_to_structured_vtk,
@@ -37,6 +38,54 @@ Z_DELIMITERS = np.arange(N_Z + 1, dtype=float) * CELL_SIZE  # [0, 1, 2, 3, 4]
 
 # Sequential float values matching geoh5 flat cell ordering (v, u, z) C-order
 FLOAT_VALUES = np.arange(N_CELLS, dtype=float)
+
+
+@pytest.mark.parametrize("kind", ["image", "structured"])
+@pytest.mark.parametrize("pathway", ["direct", "dispatch", "writer", "existing"])
+def test_blockmodel_export_rejects_point_data_without_writing(tmp_path, kind, pathway):
+    if kind == "image":
+        mesh = pyvista.ImageData(dimensions=(3, 3, 3))
+    else:
+        mesh = pyvista.RectilinearGrid(
+            np.array([0.0, 1.0, 3.0]), np.array([0.0, 1.0, 2.0]),
+            np.array([0.0, 1.0, 2.0]),
+        ).cast_to_structured_grid()
+    mesh.point_data["sample"] = np.arange(mesh.n_points)
+    mesh.cell_data["grade"] = np.arange(mesh.n_cells)
+    path = tmp_path / "out.geoh5"
+
+    if pathway == "writer":
+        with pytest.raises(ValueError, match="point data"):
+            write_geoh5(mesh, path, entity_name="invalid")
+        with Workspace(path, mode="r") as ws:
+            assert ws.get_entity("invalid") == [None]
+        return
+    with Workspace.create(path) as ws:
+        if pathway == "existing":
+            target = vtk_geom_to_blockmodel(mesh, ws, "target")
+            with pytest.raises(ValueError, match="point data"):
+                add_grid_data_to_geoh5(target, mesh)
+            assert not target.get_data("grade")
+        else:
+            convert = vtk_to_blockmodel if pathway == "direct" else vtkwrap
+            with pytest.raises(ValueError, match="point data"):
+                convert(mesh, ws, "invalid")
+            assert ws.get_entity("invalid") == [None]
+
+
+@pytest.mark.parametrize("kind", ["image", "structured"])
+def test_explicit_point_to_cell_conversion_can_be_exported(tmp_path, kind):
+    mesh = pyvista.ImageData(dimensions=(3, 3, 3))
+    if kind == "structured":
+        mesh = mesh.cast_to_structured_grid()
+    mesh.point_data["sample"] = np.arange(mesh.n_points, dtype=float)
+    cells = mesh.point_data_to_cell_data()
+    path = tmp_path / "converted.geoh5"
+
+    write_geoh5(cells, path, entity_name="converted")
+    restored = read_geoh5(path)["converted"]
+
+    np.testing.assert_array_equal(restored.cell_data["sample"], cells.cell_data["sample"])
 
 
 # ---------------------------------------------------------------------------

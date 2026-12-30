@@ -18,7 +18,7 @@ from .blockmodel import vtk_to_blockmodel
 from .curve import vtk_to_curve
 from .drillholes import drillhole_to_vtk, drillholes_to_vtk
 from .grid2d import vtk_to_grid2d
-from .metadata import _read_user_dict
+from .metadata import _read_user_dict, _unique_name
 from .points import vtk_to_points
 from .registry import CONVERTERS
 from .surface import vtk_to_surface
@@ -116,9 +116,7 @@ def entities_to_vtk(
         else:
             e = geoh5wrap(item, referenced_labels=referenced_labels)
         if e is not None:
-            name = e.user_dict["geoh5"]["display"]["name"]
-            if name in names:
-                name = f"{name} [{item.uid}]"
+            name = _unique_name(names, e.user_dict["geoh5"]["display"]["name"], str(item.uid))
             names.add(name)
             data.append(e, name=name)
     return data

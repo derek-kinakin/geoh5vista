@@ -6,6 +6,7 @@ import h5py
 import numpy as np
 import pytest
 import pyvista
+from geoh5py.groups import ContainerGroup
 from geoh5py.objects.block_model import BlockModel
 from geoh5py.objects.curve import Curve
 from geoh5py.objects.grid2d import Grid2D
@@ -13,7 +14,7 @@ from geoh5py.objects.points import Points
 from geoh5py.objects.surface import Surface
 from geoh5py.workspace import Workspace
 
-from geoh5vista.converters.dispatch import VTKWRAPPERS, vtkwrap
+from geoh5vista.converters.dispatch import VTKWRAPPERS, entities_to_vtk, vtkwrap
 from geoh5vista.io.readers import read_geoh5
 from geoh5vista.io.selective import read_geoh5_entities
 from geoh5vista.io.writers import write_geoh5
@@ -122,6 +123,26 @@ def test_duplicate_explicit_names_are_normalized_once_with_metadata(tmp_path: Pa
     write_geoh5([mesh, mesh], path, entity_name="same")
     with Workspace(path, mode="r") as ws:
         assert {obj.name for obj in ws.objects} == {"same", "same(1)"}
+
+
+def test_generated_block_names_avoid_existing_names(tmp_path: Path):
+    with Workspace.create(tmp_path / "duplicate-blocks.geoh5") as ws:
+        first_group = ContainerGroup.create(ws, name="first")
+        second_group = ContainerGroup.create(ws, name="second")
+        first = Points.create(ws, parent=first_group, name="same", vertices=VERTICES)
+        duplicate = Points.create(ws, parent=second_group, name="same", vertices=VERTICES)
+        base = f"same [{duplicate.uid}]"
+        third = Points.create(ws, parent=first_group, name=base, vertices=VERTICES)
+        fourth = Points.create(ws, parent=first_group, name=f"{base} 2", vertices=VERTICES)
+        entities = [first, third, fourth, duplicate]
+
+        blocks = entities_to_vtk(entities)
+
+        assert blocks.keys() == ["same", base, f"{base} 2", f"{base} 3"]
+        for name, entity in zip(blocks.keys(), entities):
+            metadata = blocks[name].user_dict["geoh5"]
+            assert metadata["source"]["uid"] == str(entity.uid)
+            assert metadata["display"]["name"] == entity.name
 
 
 def test_vtkwrap_propagates_converter_keyerror(monkeypatch, tmp_path: Path):

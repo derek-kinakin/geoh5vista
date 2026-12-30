@@ -104,6 +104,10 @@ accepts `mode="r+"`; file-creating and truncating modes are rejected.
 | Slicer       | PolyData                   | Yes             | No             | Geometry available as object metadata                         |
 | Label        | PolyData                   | Yes             | No             | Line from label position to target position; label text in `user_dict["geoh5"]["label"]` |
 
+Converted workspace blocks have unique keys even when source names collide.
+The original entity name and UID remain in the block's `user_dict["geoh5"]`
+display and source metadata.
+
 Grid2D imports represent native cells, not point samples: ImageData has
 `(u_count + 1, v_count + 1, 1)` points and `u_count * v_count` cells, with
 native numeric/referenced values in `cell_data` in U-fastest order. The first
@@ -149,6 +153,8 @@ The geometry helper applies no rotation when `rotation_matrix=None`;
 
 Block-model exports preserve horizontal rotation, signed axis directions, and
 cell-data alignment. Tilted, sheared, or scaled direction matrices are rejected.
+Point arrays are rejected instead of silently discarded; use
+`point_data_to_cell_data()` when averaging corner samples is intended.
 Export normalizes delimiters to start at zero and moves their offset into the
 model origin. A reversed U axis is represented by an equivalent rotation and
 signed V spacing, so geometry and data are preserved, but the original origin,

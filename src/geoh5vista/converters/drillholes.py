@@ -18,7 +18,7 @@ from geoh5py.shared.concatenation.drillhole import ConcatenatedDrillhole
 
 from ..io._hdf5 import project_group
 from ..io._visibility import _concatenated_records, entity_visibility, visibility_cache
-from .metadata import add_entity_metadata
+from .metadata import _unique_name, add_entity_metadata
 
 __all__ = (
     "drillhole_to_vtk",
@@ -150,18 +150,6 @@ def _tables(hole: Drillhole) -> list[_Table]:
     return tables
 
 
-def _key(container, name: str, uid: str | None) -> str:
-    if name not in container:
-        return name
-    base = f"{name} [{uid or 'source'}]"
-    candidate = base
-    index = 2
-    while candidate in container:
-        candidate = f"{base} {index}"
-        index += 1
-    return candidate
-
-
 def _end_of_hole(hole: Drillhole) -> float | None:
     """Read the stored extent without geoh5py's survey-setter normalization."""
     if not hole.on_file:
@@ -270,7 +258,7 @@ def _add_arrays(mesh, fields: list[_Field], rows: np.ndarray, association: str):
             raise TypeError(f"Unsupported drillhole data type for {data.name!r}: {values.dtype}.")
         if values.dtype.kind in "OUS":
             values = _text_values(values, data.name)
-        name = _key(arrays, data.name, str(data.uid))
+        name = _unique_name(arrays, data.name, str(data.uid))
         arrays[name] = values[rows]
         valid = np.ones(len(rows), dtype=bool)
         no_data = data.nan_value
@@ -279,7 +267,7 @@ def _add_arrays(mesh, fields: list[_Field], rows: np.ndarray, association: str):
                 valid = np.isfinite(values[rows])
             elif no_data is not None:
                 valid = values[rows] != no_data
-        validity_name = _key(arrays, f"{name}__valid", str(data.uid))
+        validity_name = _unique_name(arrays, f"{name}__valid", str(data.uid))
         arrays[validity_name] = valid
         entry = {
             "uid": str(data.uid),
@@ -298,7 +286,7 @@ def _add_arrays(mesh, fields: list[_Field], rows: np.ndarray, association: str):
                 else no_data
             )
         if isinstance(data, ReferencedData) and data.value_map is not None:
-            labels = _key(arrays, f"{name}_names", str(data.uid))
+            labels = _unique_name(arrays, f"{name}_names", str(data.uid))
             arrays[labels] = _text_values(data.value_map.map_values(values[rows]), data.name)
             entry["labels_array"] = labels
             entry["value_map"] = {
@@ -508,7 +496,7 @@ def drillhole_to_vtk(
     result["points"] = pyvista.MultiBlock()
     for table in tables:
         container = result[table.kind]
-        container[_key(container.keys(), table.name, table.uid)] = _table_mesh(
+        container[_unique_name(container.keys(), table.name, table.uid)] = _table_mesh(
             hole,
             table,
             curve_tolerance,
@@ -628,16 +616,16 @@ def _merged_hole(
                     )
                 values[target_indices] = source[source_indices]
                 valid[target_indices] = True
-                key = _key(target, name, entry["uid"])
+                key = _unique_name(target, name, entry["uid"])
                 target[key] = values
-                validity_name = _key(target, f"{key}__valid", entry["uid"])
+                validity_name = _unique_name(target, f"{key}__valid", entry["uid"])
                 target[validity_name] = valid
                 exported = dict(entry, validity_array=validity_name)
                 if "labels_array" in entry:
                     label_source = source_arrays[entry["labels_array"]]
                     labels = np.full(size, "", dtype=label_source.dtype)
                     labels[target_indices] = label_source[source_indices]
-                    label_key = _key(target, f"{key}_names", entry["uid"])
+                    label_key = _unique_name(target, f"{key}_names", entry["uid"])
                     target[label_key] = labels
                     exported["labels_array"] = label_key
                 metadata["arrays"][key] = exported
@@ -675,7 +663,7 @@ def drillholes_to_vtk(
         if load_only_visible and not entity_visibility(hole):
             continue
         composite = drillhole_to_vtk(hole, curve_tolerance=curve_tolerance)
-        name = _key(names, hole.name, str(hole.uid))
+        name = _unique_name(names, hole.name, str(hole.uid))
         names.add(name)
         # append, unlike item assignment, does not search the existing block names.
         result.append(

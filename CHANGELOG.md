@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reject point-data arrays during block-model export instead of silently
+  discarding them.
+- Ensure generated MultiBlock names remain unique when they collide with
+  existing entity names.
 - Reject integer arrays outside the signed 32-bit geoh5 range instead of
   silently wrapping values during export.
 - Preserve stored drillhole end-of-hole depths when geoh5py loads a shorter

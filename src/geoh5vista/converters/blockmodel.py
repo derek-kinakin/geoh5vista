@@ -440,7 +440,8 @@ def vtk_to_blockmodel(
     ----------
     vtk : pyvista.ImageData | pyvista.StructuredGrid
         The VTK object to convert. It must have the required dimensions for a
-        block model (nU x nV x nZ).
+        block model (nU x nV x nZ). Point arrays must be converted to cell data
+        explicitly before export.
     workspace : geoh5py.workspace.Workspace
         The geoh5py workspace to add the new block model to.
     name : str
@@ -453,6 +454,10 @@ def vtk_to_blockmodel(
 
 
     """
+    if isinstance(vtk, (pyvista.ImageData, pyvista.StructuredGrid)) and vtk.point_data:
+        raise ValueError(
+            "BlockModel cannot store point data; convert point arrays to cell data before export."
+        )
     referenced = (
         _referenced_grid_metadata(vtk)
         if isinstance(vtk, (pyvista.ImageData, pyvista.StructuredGrid))

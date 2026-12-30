@@ -20,7 +20,7 @@ from geoh5py.objects.drillhole import Drillhole
 from geoh5py.objects.object_base import ObjectBase
 from geoh5py.objects.surface import Surface
 
-from .metadata import _read_user_dict
+from .metadata import _read_user_dict, _unique_name
 from .registry import _DATASKIP
 
 __all__ = (
@@ -110,7 +110,7 @@ def add_data_to_vtk(
         arrays = output.point_data if association == "VERTEX" else output.cell_data
         name = data.name
         if name in used:
-            name = _unique_array_name(name, str(data.uid), used | reserved)
+            name = _unique_name(used | reserved, name, str(data.uid))
         used.add(name)
         if isinstance(data, Colour):
             arrays[name] = _colour_to_array(values)
@@ -122,7 +122,7 @@ def add_data_to_vtk(
             if referenced_labels:
                 label_name = f"{name}_names"
                 if label_name in used or label_name in reserved:
-                    label_name = _unique_array_name(label_name, str(data.uid), used | reserved)
+                    label_name = _unique_name(used | reserved, label_name, str(data.uid))
                 arrays[label_name] = _referenced_labels(values, entry["value_map"])
                 used.add(label_name)
                 entry["labels_array"] = label_name
@@ -141,15 +141,6 @@ def add_data_to_vtk(
 def _colour_to_array(values: np.ndarray) -> np.ndarray:
     """Convert geoh5py's structured RGBA values to a VTK-compatible array."""
     return np.column_stack([values[band] for band in ("r", "g", "b", "a")])
-
-
-def _unique_array_name(name: str, uid: str, reserved: set[str]) -> str:
-    candidate = f"{name} [{uid}]"
-    index = 2
-    while candidate in reserved:
-        candidate = f"{name} [{uid}] {index}"
-        index += 1
-    return candidate
 
 
 def _referenced_entry(data: ReferencedData, association: str) -> dict:
@@ -669,9 +660,14 @@ def add_grid_data_to_geoh5(
     ------
     ValueError
         If an ordinary integer cell array contains values outside the signed
-        32-bit geoh5 range. Referenced codes use their separate unsigned range.
+        32-bit geoh5 range, or if point data is present. Referenced codes use
+        their separate unsigned range.
 
     """
+    if data.point_data:
+        raise ValueError(
+            "BlockModel cannot store point data; convert point arrays to cell data before export."
+        )
     n_u, n_v, n_z = output.shape
     referenced = _referenced_grid_metadata(data) if _referenced is None else _referenced
     _validate_integer_arrays(data, referenced, cell_only=True)
