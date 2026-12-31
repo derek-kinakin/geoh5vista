@@ -92,6 +92,9 @@ nesting are distinct; drillhole components are generated representations.
   conversion can leave earlier entities in the output; do not assume that a
   failed call rolls back. Mixed-cell exports intentionally keep only the first
   cell type. Both limitations require particular care in calling applications.
+- `vtkwrap` adds an entity to a caller-owned open geoh5py `Workspace` and
+  returns the entity; it does not open or close workspaces. Use `write_geoh5`
+  when the destination is a file path.
 
 The [test guide](../tests/README.md#persisted-conversion-coverage) maps entity
 types to current persisted and focused test evidence. Synthetic tests do not

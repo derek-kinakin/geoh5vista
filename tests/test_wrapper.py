@@ -298,8 +298,34 @@ def test_vtkwrap_propagates_converter_keyerror(monkeypatch, tmp_path: Path):
         raise KeyError("missing channel")
 
     monkeypatch.setitem(VTKWRAPPERS, "PointSet", fail)
-    with pytest.raises(KeyError, match="missing channel"):
-        vtkwrap(pyvista.PointSet(VERTICES), tmp_path / "unused.geoh5")
+    with (
+        Workspace.create(tmp_path / "out.geoh5") as ws,
+        pytest.raises(KeyError, match="missing channel"),
+    ):
+        vtkwrap(pyvista.PointSet(VERTICES), ws)
+
+
+@pytest.mark.parametrize("as_string", [False, True])
+def test_vtkwrap_requires_workspace_instead_of_path(tmp_path: Path, as_string: bool):
+    path = tmp_path / "out.geoh5"
+    mesh = pyvista.PointSet(VERTICES)
+
+    with pytest.raises(TypeError, match=r"Workspace.*write_geoh5"):
+        vtkwrap(mesh, str(path) if as_string else path)
+
+    assert not path.exists()
+
+
+def test_vtkwrap_returns_entity_in_caller_owned_workspace(tmp_path: Path):
+    path = tmp_path / "out.geoh5"
+    with Workspace.create(path) as ws:
+        entity = vtkwrap(pyvista.PointSet(VERTICES), ws, name="points")
+        assert entity.workspace is ws
+        np.testing.assert_array_equal(entity.vertices, VERTICES)
+        assert ws.geoh5.id.valid
+
+    with Workspace(path, mode="r") as ws:
+        np.testing.assert_array_equal(ws.get_entity("points")[0].vertices, VERTICES)
 
 
 @pytest.mark.parametrize(

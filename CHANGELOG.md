@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Correct `vtkwrap`'s workspace contract: file paths are not supported;
+  pass an open `Workspace` or use `write_geoh5` for paths.
 - Use consistent StructuredGrid rounding tolerances when creating a
   BlockModel and transferring its arrays.
 - Reject ambiguous Grid2D vertex channels on import and point arrays in

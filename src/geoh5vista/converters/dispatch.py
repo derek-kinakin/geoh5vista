@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from importlib import import_module
-from pathlib import Path
 from typing import Literal
 
 import pyvista
@@ -135,15 +134,16 @@ GEOH5WRAPPERS = {
 
 def vtkwrap(
         data: pyvista.DataSet | None,
-        workspace_path: str | Path | Workspace,
+        workspace_path: Workspace,
         name: str | None = None,
         *,
         compression: int = DEFAULT_COMPRESSION,
 ) -> ObjectBase | None:
     """Convert a supported PyVista dataset to a geoh5 entity.
 
-    The entity is added to ``workspace_path``, which may be an open workspace
-    or a path. Mixed-cell datasets export only cells of the first cell's type.
+    The entity is added to the caller-owned open ``workspace_path`` workspace.
+    Use ``write_geoh5`` for file paths. Mixed-cell datasets export only cells
+    of the first cell's type.
     ``None`` is returned unchanged. Drillhole composites are not supported.
 
     Unsupported dataset and cell types raise ``RuntimeError``; errors from the
@@ -152,6 +152,8 @@ def vtkwrap(
     """
     if data is None:
         return None
+    if not isinstance(workspace_path, Workspace):
+        raise TypeError("vtkwrap requires an open Workspace; use write_geoh5 for file paths.")
     if isinstance(data, pyvista.MultiBlock) or (
         _read_user_dict(data).get("geoh5", {}).get("drillhole", {}).get("role")
         in ("collar", "trace", "intervals", "points")
