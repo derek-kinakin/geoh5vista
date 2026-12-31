@@ -58,6 +58,9 @@ Curve tests also cover repeated persisted round trips, saved VTK provenance,
 and source-authored or edited `Line Index` arrays.
 Points tests reject vertex-cell and polyvertex-cell data before export while
 checking that explicit point-data conversion remains readable.
+Grid tests cover ambiguous Grid2D vertex channels and require the dedicated
+BlockModel array writer to preserve cell ordering, including reversed axes and
+mismatched geometry on existing models.
 Drillhole tests cover float64 sampling coordinates and observations in legacy
 and concatenated layouts, cached edits, selective siblings, channel padding,
 and VTM persistence without mutating metadata-free input leaves.

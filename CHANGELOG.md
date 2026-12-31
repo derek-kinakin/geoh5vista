@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Reject ambiguous Grid2D vertex channels on import and point arrays in
+  low-level Grid2D writes.
+- Reject BlockModel use of the generic array writer, which does not reorder
+  VTK cell data; use the dedicated block-model array writer instead.
+- Align reversed axes when adding arrays to an existing BlockModel and reject
+  mismatched grid geometry before writing.
 - Reject cell arrays when exporting Points instead of writing observations
   that cannot be read back as point data.
 - Preserve numeric, Boolean, colour and referenced object-associated channels

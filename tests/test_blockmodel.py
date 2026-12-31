@@ -88,6 +88,116 @@ def test_explicit_point_to_cell_conversion_can_be_exported(tmp_path, kind):
     np.testing.assert_array_equal(restored.cell_data["sample"], cells.cell_data["sample"])
 
 
+@pytest.mark.parametrize(
+    "signs",
+    [(u, v, z) for u in (-1, 1) for v in (-1, 1) for z in (-1, 1)],
+)
+def test_existing_variable_blockmodel_preserves_reversed_grid_arrays(tmp_path, signs):
+    path = tmp_path / "existing.geoh5"
+    with Workspace.create(path) as ws:
+        target = BlockModel.create(
+            ws, name="model", origin=(650000., 5500000., 1200.), rotation=37.,
+            u_cell_delimiters=signs[0] * np.array([0., 1., 3.]),
+            v_cell_delimiters=signs[1] * np.array([0., 2., 5., 9.]),
+            z_cell_delimiters=signs[2] * np.array([0., 1., 4., 8., 15.]),
+        )
+        mesh = blockmodel_to_vtk(target)
+        assert isinstance(mesh, pyvista.StructuredGrid)
+        values = np.arange(mesh.n_cells, dtype=np.int32)
+        mesh.cell_data["grade"] = values + 0.5
+        mesh.cell_data["vector"] = np.column_stack((values, values + 100))
+        colours = np.column_stack((values, values + 1, values + 2, values + 3)).astype(np.uint8)
+        mesh.cell_data["colour"] = colours
+        mesh.cell_data["rock"] = values % 3
+        metadata = mesh.user_dict["geoh5"]
+        metadata["arrays"] = {"rock": {
+            "name": "rock", "association": "CELL", "vtk_association": "cell",
+            "primitive_type": "REFERENCED", "value_map": {"0": "Unknown", "1": "A", "2": "B"},
+        }}
+        mesh.user_dict["geoh5"] = metadata
+        add_grid_data_to_geoh5(target, mesh)
+        uid = target.uid
+    for restored in (read_geoh5(path)["model"], read_geoh5_entities(path, uid)[0]):
+        np.testing.assert_array_equal(restored.cell_data["grade"], values + 0.5)
+        np.testing.assert_array_equal(restored.cell_data["vector_0"], values)
+        np.testing.assert_array_equal(restored.cell_data["vector_1"], values + 100)
+        np.testing.assert_array_equal(restored.cell_data["colour"], colours)
+        np.testing.assert_array_equal(restored.cell_data["rock"], values % 3)
+        assert restored.user_dict["geoh5"]["arrays"]["rock"]["value_map"] == {
+            "0": "Unknown", "1": "A", "2": "B",
+        }
+
+
+def test_existing_uniform_blockmodel_preserves_reversed_image_arrays(tmp_path):
+    path = tmp_path / "image.geoh5"
+    mesh = pyvista.ImageData(
+        dimensions=(3, 4, 3), origin=(2., 3., 0.),
+        direction_matrix=np.diag([-1., -1., 1.]),
+    )
+    values = np.arange(mesh.n_cells, dtype=np.int32)
+    mesh.cell_data["values"] = values
+    with Workspace.create(path) as ws:
+        target = BlockModel.create(
+            ws, name="model", u_cell_delimiters=np.arange(3.),
+            v_cell_delimiters=np.arange(4.), z_cell_delimiters=np.arange(3.),
+        )
+        add_grid_data_to_geoh5(target, mesh)
+    restored = read_geoh5(path)["model"]
+    expected = values.reshape((2, 3, 2), order="F")[::-1, ::-1, :].flatten(order="F")
+    np.testing.assert_array_equal(restored.cell_data["values"], expected)
+
+
+@pytest.mark.parametrize("kind", ["dimensions", "shift", "interior", "nonuniform_image"])
+def test_existing_blockmodel_rejects_mismatched_geometry_before_writing(
+    tmp_path, monkeypatch, kind,
+):
+    path = tmp_path / "existing.geoh5"
+    with Workspace.create(path) as ws:
+        target = BlockModel.create(
+            ws, name="model", u_cell_delimiters=np.array([0., 1., 3.]),
+            v_cell_delimiters=np.arange(4.), z_cell_delimiters=np.arange(3.),
+        )
+        target.add_data({"original": {"association": "CELL", "values": np.ones(target.n_cells)}})
+        mesh = blockmodel_to_vtk(target)
+        if kind == "dimensions":
+            mesh = pyvista.ImageData(dimensions=(2, 2, 2))
+        elif kind == "shift":
+            mesh.points += np.array([10., 0., 0.])
+        elif kind == "interior":
+            monkeypatch.setattr("geoh5vista.converters.arrays._FLOAT_VALIDATION_CHUNK", 5)
+            mesh.points[16] += np.array([0.1, 0., 0.])
+        else:
+            mesh = pyvista.ImageData(dimensions=(3, 4, 3), spacing=(1.5, 1., 1.))
+        mesh.cell_data["new"] = np.arange(mesh.n_cells)
+        with pytest.raises(ValueError, match=r"dimensions|alignment|geometry"):
+            add_grid_data_to_geoh5(target, mesh)
+        assert not target.get_data("new")
+        np.testing.assert_array_equal(
+            target.get_data("original")[0].values, np.ones(target.n_cells),
+        )
+
+
+def test_image_blockmodel_alignment_avoids_materializing_points(tmp_path, monkeypatch):
+    angle = np.deg2rad(27.)
+    direction = np.array([
+        [np.cos(angle), -np.sin(angle), 0.],
+        [np.sin(angle), np.cos(angle), 0.],
+        [0., 0., 1.],
+    ])
+    mesh = pyvista.ImageData(
+        dimensions=(501, 201, 2), origin=(650000.123456, 5500000.234567, 1200.345678),
+        spacing=(0.3, 0.2, 0.5), direction_matrix=direction,
+    )
+    mesh.cell_data["values"] = np.arange(mesh.n_cells, dtype=np.int32)
+    with Workspace.create(tmp_path / "image.geoh5") as ws:
+        target = vtk_geom_to_blockmodel(mesh, ws, "model")
+        def unexpected_points(_):
+            raise AssertionError("ImageData points should not be materialized")
+        monkeypatch.setattr(pyvista.ImageData, "points", property(unexpected_points))
+        add_grid_data_to_geoh5(target, mesh)
+        assert len(target.get_data("values")[0].values) == mesh.n_cells
+
+
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------

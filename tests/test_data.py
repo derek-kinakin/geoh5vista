@@ -30,6 +30,24 @@ from geoh5vista.io.writers import write_geoh5
 VERTICES = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], dtype=float)
 
 
+def test_generic_blockmodel_writer_rejects_before_mutation(tmp_path):
+    path = tmp_path / "block.geoh5"
+    mesh = pyvista.ImageData(dimensions=(3, 4, 3))
+    mesh.cell_data["values"] = np.arange(mesh.n_cells, dtype=np.int32)
+    with Workspace.create(path) as ws:
+        target = BlockModel.create(
+            ws, name="model", u_cell_delimiters=np.arange(3.),
+            v_cell_delimiters=np.arange(4.), z_cell_delimiters=np.arange(3.),
+        )
+        with pytest.raises(TypeError, match="add_grid_data_to_geoh5"):
+            add_data_to_geoh5(target, mesh)
+        assert not target.get_data("values")
+        add_grid_data_to_geoh5(target, mesh)
+    with Workspace(path, mode="r") as ws:
+        restored = blockmodel_to_vtk(ws.get_entity("model")[0])
+        np.testing.assert_array_equal(restored.cell_data["values"], mesh.cell_data["values"])
+
+
 @pytest.mark.parametrize("grid", [False, True])
 def test_direct_conversion_preserves_in_place_cached_float_edits(tmp_path: Path, grid: bool):
     path = tmp_path / "source.geoh5"

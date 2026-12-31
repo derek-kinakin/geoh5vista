@@ -12,6 +12,7 @@ from .arrays import (
     DEFAULT_COMPRESSION,
     _ordinary_referenced_metadata,
     _validate_export_arrays,
+    _validate_grid2d_point_data,
     add_data_to_geoh5,
     add_data_to_vtk,
 )
@@ -204,10 +205,7 @@ def vtk_to_grid2d(
     """
     if not isinstance(vtk, pyvista.ImageData):
         raise TypeError("Grid2D conversion only supports pyvista.ImageData.")
-    if vtk.point_data:
-        raise ValueError(
-            "Grid2D cannot store point data; convert point arrays to cell data before export."
-        )
+    _validate_grid2d_point_data(vtk)
     referenced = _ordinary_referenced_metadata(vtk)
     _validate_export_arrays(vtk, referenced)
     grid2d = vtk_geom_to_grid2d(

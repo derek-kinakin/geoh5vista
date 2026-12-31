@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
+from itertools import product
 from typing import Final, TypeGuard
 from uuid import UUID
 
@@ -20,11 +21,12 @@ from geoh5py.data.referenced_data import ReferencedData
 from geoh5py.objects.block_model import BlockModel
 from geoh5py.objects.cell_object import CellObject
 from geoh5py.objects.drillhole import Drillhole
+from geoh5py.objects.grid2d import Grid2D
 from geoh5py.objects.object_base import ObjectBase
 from geoh5py.objects.points import Points
 from geoh5py.objects.surface import Surface
 from geoh5py.shared import FLOAT_NDV
-from geoh5py.shared.utils import find_unique_name
+from geoh5py.shared.utils import find_unique_name, xy_rotation_matrix
 
 from .metadata import _read_user_dict, _unique_name
 from .registry import _DATASKIP
@@ -166,6 +168,11 @@ def add_data_to_vtk(
             raise ValueError(
                 f"Points cell-associated channel {data.name!r} cannot be represented: "
                 "Points has no cell topology."
+            )
+        if association == "VERTEX" and isinstance(entity, Grid2D):
+            raise ValueError(
+                f"Grid2D vertex-associated channel {data.name!r} cannot be represented "
+                "as native cell data."
             )
         if association == "OBJECT":
             name = data.name
@@ -802,6 +809,13 @@ def _validate_points_cell_data(data: pyvista.DataSet) -> None:
         )
 
 
+def _validate_grid2d_point_data(data: pyvista.DataSet) -> None:
+    if data.point_data:
+        raise ValueError(
+            "Grid2D cannot store point data; convert point arrays to cell data before export."
+        )
+
+
 def add_data_to_geoh5(
     output: ObjectBase, data: pyvista.DataSet, *, compression: int = DEFAULT_COMPRESSION,
     _referenced: dict | None = None,
@@ -811,7 +825,8 @@ def add_data_to_geoh5(
     Modifies the geoh5py entity in place by adding point and cell data
     arrays and provenance-marked object field arrays. Multi-component arrays (e.g. ``Normals``)
     are split into one geoh5 data entry per component, and unsigned 8-bit
-    RGB/RGBA arrays are written as geoh5 colour data.
+    RGB/RGBA arrays are written as geoh5 colour data. For BlockModel use
+    ``add_grid_data_to_geoh5`` instead to preserve cell ordering.
 
     Parameters
     ----------
@@ -826,10 +841,17 @@ def add_data_to_geoh5(
         If an ordinary integer array contains values outside the signed
         32-bit geoh5 range, finite float values cannot be stored safely,
         complex values are present, text labels collide case-insensitively,
-        output channel names collide, or Points output has cell data.
+        output channel names collide, Points output has cell data, or
+        Grid2D output has point data.
         Referenced codes use their separate unsigned range.
+    TypeError
+        If the output is a BlockModel.
 
     """
+    if isinstance(output, BlockModel):
+        raise TypeError("Use add_grid_data_to_geoh5 for BlockModel cell ordering.")
+    if isinstance(output, Grid2D):
+        _validate_grid2d_point_data(data)
     if isinstance(output, Points) and not isinstance(output, CellObject):
         _validate_points_cell_data(data)
     if _referenced is None:
@@ -953,21 +975,97 @@ def _validate_existing_output_names(
             raise ValueError(f"Output name {name!r} already exists.")
 
 
+def _blockmodel_axis_flips(
+    output: BlockModel, data: pyvista.DataSet,
+) -> tuple[bool, bool, bool]:
+    """Validate matching grid geometry and find reversed native index axes."""
+    if not isinstance(data, (pyvista.ImageData, pyvista.StructuredGrid)):
+        raise TypeError("BlockModel data requires ImageData or StructuredGrid geometry.")
+    dimensions = tuple(int(size) + 1 for size in output.shape)
+    if any(size < 2 for size in dimensions) or tuple(data.dimensions) != dimensions:
+        raise ValueError("BlockModel and VTK grid dimensions must match.")
+    delimiters = tuple(
+        np.asarray(values, dtype=np.float64)
+        for values in (
+            output.u_cell_delimiters, output.v_cell_delimiters, output.z_cell_delimiters,
+        )
+    )
+    if any(
+        not np.isfinite(axis).all()
+        or not (np.all(np.diff(axis) > 0) or np.all(np.diff(axis) < 0))
+        for axis in delimiters
+    ):
+        raise ValueError("BlockModel delimiters must be finite and strictly monotonic.")
+    origin = np.asarray(output.origin.tolist(), dtype=np.float64)
+    rotation = xy_rotation_matrix(np.deg2rad(output.rotation))
+    first = np.asarray(data.GetPoint(0), dtype=np.float64)
+    if (
+        not np.isfinite(origin).all()
+        or not np.isfinite(rotation).all()
+        or not np.isfinite(first).all()
+    ):
+        raise ValueError("BlockModel and VTK grid geometry must be finite.")
+    scale = max(1.0, *(float(np.max(np.abs(axis - axis[0]))) for axis in delimiters))
+    coordinate_scale = max(1.0, float(np.max(np.abs(origin))), float(np.max(np.abs(first))))
+    tolerance = max(
+        4 * np.spacing(coordinate_scale + scale),
+        16 * np.finfo(np.float64).eps * scale,
+    )
+    candidates = []
+    for flipped in product((False, True), repeat=3):
+        corner = np.array([
+            axis[-1 if reverse else 0] for axis, reverse in zip(delimiters, flipped)
+        ])
+        if np.allclose(first, origin + rotation @ corner, rtol=0, atol=tolerance):
+            candidates.append(flipped)
+    if len(candidates) != 1:
+        raise ValueError("BlockModel and VTK grid origins do not define a unique alignment.")
+    flips = candidates[0]
+    ordered = tuple(axis[::-1] if reverse else axis for axis, reverse in zip(delimiters, flips))
+
+    def expected(indices: np.ndarray) -> np.ndarray:
+        i = indices % dimensions[0]
+        j = (indices // dimensions[0]) % dimensions[1]
+        k = indices // (dimensions[0] * dimensions[1])
+        local = np.column_stack((ordered[0][i], ordered[1][j], ordered[2][k]))
+        return local @ rotation.T + origin
+
+    if isinstance(data, pyvista.ImageData):
+        strides = (1, dimensions[0], dimensions[0] * dimensions[1])
+        for axis, stride in enumerate(strides):
+            ids = np.arange(dimensions[axis], dtype=np.int64) * stride
+            step = data.direction_matrix[:, axis] * data.spacing[axis]
+            actual = first + np.arange(dimensions[axis])[:, None] * step
+            if not np.allclose(actual, expected(ids), rtol=0, atol=tolerance):
+                raise ValueError("BlockModel and VTK grid geometry do not match.")
+    else:
+        points = np.asarray(data.points)
+        for start in range(0, len(points), _FLOAT_VALIDATION_CHUNK):
+            stop = min(start + _FLOAT_VALIDATION_CHUNK, len(points))
+            if not np.allclose(
+                points[start:stop], expected(np.arange(start, stop, dtype=np.int64)),
+                rtol=0, atol=tolerance,
+            ):
+                raise ValueError("BlockModel and VTK grid geometry do not match.")
+    return flips
+
+
 def add_grid_data_to_geoh5(
-    output: ObjectBase, data: pyvista.DataSet, *, compression: int = DEFAULT_COMPRESSION,
+    output: BlockModel, data: pyvista.DataSet, *, compression: int = DEFAULT_COMPRESSION,
     _referenced: dict | None = None,
-) -> ObjectBase:
+) -> BlockModel:
     """Add data from a VTK object to a geoh5py entity.
 
     Modifies the geoh5py entity in place by adding data arrays from the
-    VTK object, excluding certain metadata arrays.
+    VTK object, excluding certain metadata arrays. Grid geometry must match
+    the target; reversed input axes are reordered to the target's native order.
 
     Parameters
     ----------
-    output : geoh5py.objects.object_base.ObjectBase
-        The geoh5py entity to add the data to.
-    data : pyvista.DataSet
-        The VTK data object to source the data from.
+    output : geoh5py.objects.block_model.BlockModel
+        The block model to add the data to.
+    data : pyvista.ImageData | pyvista.StructuredGrid
+        A grid matching the block model geometry.
 
     Raises
     ------
@@ -975,7 +1073,10 @@ def add_grid_data_to_geoh5(
         If an ordinary integer cell array contains values outside the signed
         32-bit geoh5 range, finite float values cannot be stored safely, complex
         values are present, text labels or output channel names collide, or
-        point data is present. Referenced codes use their separate unsigned range.
+        point data is present. Mismatched grid geometry is also rejected.
+        Referenced codes use their separate unsigned range.
+    TypeError
+        If the input is not ImageData or StructuredGrid.
 
     """
     if data.point_data:
@@ -983,6 +1084,8 @@ def add_grid_data_to_geoh5(
             "BlockModel cannot store point data; convert point arrays to cell data before export."
         )
     n_u, n_v, n_z = output.shape
+    flipped = _blockmodel_axis_flips(output, data)
+    reversed_axes = tuple(axis for axis, reverse in enumerate(flipped) if reverse)
     if _referenced is None:
         referenced = _referenced_grid_metadata(data)
         _validate_export_arrays(data, referenced, cell_only=True)
@@ -998,6 +1101,7 @@ def add_grid_data_to_geoh5(
         values = np.asarray(data.cell_data[name])
         if name in referenced:
             values_vtk = values.reshape((n_u, n_v, n_z), order="F")
+            values_vtk = np.flip(values_vtk, axis=reversed_axes)
             values_geoh5 = values_vtk.transpose(1, 0, 2).flatten(order="C")
             output.add_data(
                 {name: {
@@ -1012,12 +1116,14 @@ def add_grid_data_to_geoh5(
         if _is_colour_array(values, output):
             # Reorder rows from VTK's F-order to geoh5py grid cell ordering (C-order)
             order = np.arange(values.shape[0]).reshape((n_u, n_v, n_z), order="F")
+            order = np.flip(order, axis=reversed_axes)
             order = order.transpose(1, 0, 2).flatten(order="C")
             _add_array_to_geoh5(output, name, values[order], "CELL", compression)
             continue
         for component_name, component in _split_components(name, values):
             # Order data values to match the geoh5py grid cell ordering (C-order) from VTK's F-order
             values_vtk = component.reshape((n_u, n_v, n_z), order="F")
+            values_vtk = np.flip(values_vtk, axis=reversed_axes)
             values_geoh5 = values_vtk.transpose(1, 0, 2).flatten(order="C")
             _add_array_to_geoh5(output, component_name, values_geoh5, "CELL", compression)
 

@@ -141,7 +141,9 @@ are incorporated into the exported origin. Equivalent rotation/dip
 representations may differ after a round trip, while geometry and cell order
 are preserved. Point arrays are rejected rather than silently written with an
 invalid association; use `point_data_to_cell_data()` when averaging corner
-samples is intended. Legacy point-sampled grids require explicit migration:
+samples is intended. Existing Grid2D files with vertex-associated numeric,
+Boolean, colour or referenced channels are rejected on import rather than
+assuming a mapping to cell corners. Legacy point-sampled grids require explicit migration:
 place samples at the correct native cell centers before calling
 `points_to_cells()`. Reinterpreting old origin-aligned samples as centers
 without that shift would move the cells by half a cell.
@@ -171,6 +173,11 @@ Block-model exports preserve horizontal rotation, signed axis directions, and
 cell-data alignment. Tilted, sheared, or scaled direction matrices are rejected.
 Point arrays are rejected instead of silently discarded; use
 `point_data_to_cell_data()` when averaging corner samples is intended.
+For low-level array transfer, use `add_grid_data_to_geoh5()` with BlockModel;
+`add_data_to_geoh5()` rejects BlockModel to avoid writing in the wrong cell order.
+The dedicated writer requires matching ImageData or StructuredGrid geometry,
+reorders reversed axes to the target's native order, and rejects mismatches
+before adding channels.
 Export normalizes delimiters to start at zero and moves their offset into the
 model origin. A reversed U axis is represented by an equivalent rotation and
 signed V spacing, so geometry and data are preserved, but the original origin,

@@ -8,6 +8,7 @@ from geoh5py.shared.utils import xy_rotation_matrix, yz_rotation_matrix
 from geoh5py.workspace import Workspace
 
 from geoh5vista import catalog_geoh5, read_geoh5, read_geoh5_entities, write_geoh5
+from geoh5vista.converters.arrays import add_data_to_geoh5
 from geoh5vista.converters.grid2d import (
     grid2d_geom_to_vtk,
     grid2d_to_vtk,
@@ -175,6 +176,39 @@ def test_export_rejects_wrong_type_and_point_data(tmp_path):
         with pytest.raises(ValueError, match="point data"):
             vtk_to_grid2d(mesh, ws, "point_data")
         assert ws.get_entity("point_data") == [None]
+
+
+@pytest.mark.parametrize("count", [4, 9])
+def test_vertex_channels_are_rejected_by_all_read_paths(tmp_path, count):
+    source = tmp_path / "source.geoh5"
+    with Workspace.create(source) as ws:
+        grid = Grid2D.create(ws, name="grid", u_count=2, v_count=2)
+        grid.add_data({"corner_values": {
+            "association": "VERTEX", "values": np.arange(count, dtype=float),
+        }})
+        uid = grid.uid
+    with (
+        Workspace(source, mode="r") as ws,
+        pytest.raises(ValueError, match="Grid2D vertex-associated channel 'corner_values'"),
+    ):
+        grid2d_to_vtk(ws.get_entity(uid)[0])
+    with pytest.raises(ValueError, match="Grid2D vertex-associated channel 'corner_values'"):
+        read_geoh5(source)
+    with pytest.raises(ValueError, match="Grid2D vertex-associated channel 'corner_values'"):
+        read_geoh5_entities(source, uid)
+
+
+def test_low_level_export_rejects_grid_point_data_without_mutation(tmp_path):
+    mesh = pyvista.ImageData(dimensions=(3, 3, 1))
+    mesh.point_data["point_values"] = np.arange(mesh.n_points)
+    mesh.cell_data["cell_values"] = np.arange(mesh.n_cells)
+    with Workspace.create(tmp_path / "target.geoh5") as ws:
+        grid = Grid2D.create(ws, name="grid", u_count=2, v_count=2)
+        grid.add_data({"original": {"association": "CELL", "values": np.ones(grid.n_cells)}})
+        with pytest.raises(ValueError, match="Grid2D cannot store point data"):
+            add_data_to_geoh5(grid, mesh)
+        assert not grid.get_data("cell_values")
+        np.testing.assert_array_equal(grid.get_data("original")[0].values, np.ones(grid.n_cells))
 
 
 @pytest.mark.parametrize("axis", ["u", "v"])
