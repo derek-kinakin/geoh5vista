@@ -45,7 +45,7 @@ The bidirectional cases in `test_wrapper.py` reopen the output and exercise
 both full and selective reads. Native fixtures independently check geometry
 and data after export. Additional parameterized tests cover rotations, signed
 spacing, coordinate precision, Boolean conversion, integer range boundaries
-and overflow rejection, float conversion boundaries, text-label and
+and overflow rejection, float conversion boundaries, complex-array rejection, text-label and
 output-name collision rejection, component label round trips, block-model
 point-data rejection, float64 native-channel reads and cached edits, and
 selected failure paths.

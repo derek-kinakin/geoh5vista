@@ -591,9 +591,21 @@ def _validate_float_values(name: str, values: np.ndarray) -> None:
             )
 
 
+def _validate_complex_arrays(data: pyvista.DataSet, *, cell_only: bool = False) -> None:
+    associations = (data.cell_data,) if cell_only else (data.point_data, data.cell_data)
+    for arrays in associations:
+        for name in arrays:
+            if np.iscomplexobj(arrays[name]):
+                raise ValueError(
+                    f"Array {name!r} contains complex values, which cannot be exported "
+                    "without losing the imaginary component."
+                )
+
+
 def _validate_export_arrays(
     data: pyvista.DataSet, referenced: dict, *, cell_only: bool = False,
 ) -> None:
+    _validate_complex_arrays(data, cell_only=cell_only)
     associations = (("cell", data.cell_data),)
     if not cell_only:
         associations = (("point", data.point_data), *associations)
@@ -679,8 +691,9 @@ def add_data_to_geoh5(
     ValueError
         If an ordinary integer array contains values outside the signed
         32-bit geoh5 range, finite float values cannot be stored safely,
-        text labels collide case-insensitively, or output channel names
-        collide. Referenced codes use their separate unsigned range.
+        complex values are present, text labels collide case-insensitively,
+        or output channel names collide. Referenced codes use their separate
+        unsigned range.
 
     """
     if _referenced is None:
@@ -808,9 +821,9 @@ def add_grid_data_to_geoh5(
     ------
     ValueError
         If an ordinary integer cell array contains values outside the signed
-        32-bit geoh5 range, finite float values cannot be stored safely, text
-        labels or output channel names collide, or point data is present.
-        Referenced codes use their separate unsigned range.
+        32-bit geoh5 range, finite float values cannot be stored safely, complex
+        values are present, text labels or output channel names collide, or
+        point data is present. Referenced codes use their separate unsigned range.
 
     """
     if data.point_data:

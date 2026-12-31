@@ -115,6 +115,17 @@ def test_curve_to_vtk_metadata_entity_type(geoh5_curve: Curve):
     assert result.user_dict["geoh5"]["source"]["entity_type"] == "Curve"
 
 
+@pytest.mark.parametrize("association", ["point_data", "cell_data"])
+def test_polyline_rejects_complex_data_before_triangulation(tmp_path, association):
+    mesh = pyvista.PolyData(VERTICES, lines=np.array([4, 0, 1, 2, 3]))
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    getattr(mesh, association)["complex"] = np.full(count, 1 + 2j)
+    with Workspace.create(tmp_path / "polyline.geoh5") as ws:
+        with pytest.raises(ValueError, match=r"complex.*complex"):
+            vtk_to_curve(mesh, ws, name="invalid")
+        assert ws.get_entity("invalid") == [None]
+
+
 def test_curve_to_vtk_no_data_does_not_raise(tmp_path: Path):
     """A curve with no data arrays should convert without error."""
     path = tmp_path / "empty.geoh5"

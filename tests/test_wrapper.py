@@ -504,6 +504,48 @@ def test_export_rejects_destructive_float_cast_before_creating_entity(
         assert ws.get_entity("invalid") == [None]
 
 
+@pytest.mark.parametrize(
+    ("kind", "association"),
+    [
+        ("points", "point_data"),
+        ("curve", "point_data"),
+        ("curve", "cell_data"),
+        ("surface", "point_data"),
+        ("surface", "cell_data"),
+        ("grid2d", "cell_data"),
+        ("blockmodel", "cell_data"),
+        ("structured", "cell_data"),
+    ],
+)
+@pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
+def test_export_rejects_complex_observations_before_creating_entity(
+    tmp_path: Path, kind: str, association: str, dtype,
+):
+    mesh = _roundtrip_mesh(kind)
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    getattr(mesh, association)["complex"] = np.full(count, 1 + 2j, dtype=dtype)
+    path = tmp_path / "out.geoh5"
+
+    with pytest.raises(ValueError, match=r"complex.*complex"):
+        write_geoh5(mesh, path, entity_name="invalid")
+
+    if path.exists():
+        with Workspace(path, mode="r") as ws:
+            assert ws.get_entity("invalid") == [None]
+
+
+def test_mixed_cells_reject_complex_data_before_filtering(tmp_path):
+    mesh = pyvista.PolyData(np.array([[0., 0., 0.], [1., 0., 0.], [2., 0., 0.]]))
+    mesh.lines = np.array([3, 0, 1, 2])
+    mesh.point_data["complex"] = np.array([1 + 2j, 3 + 4j, 5 + 6j])
+    path = tmp_path / "mixed.geoh5"
+    with pytest.raises(ValueError, match=r"complex.*complex"):
+        write_geoh5(mesh, path, entity_name="invalid")
+    if path.exists():
+        with Workspace(path, mode="r") as ws:
+            assert ws.get_entity("invalid") == [None]
+
+
 def test_float_validation_checks_large_arrays_after_first_chunk(tmp_path: Path):
     count = 262_145
     mesh = pyvista.PointSet(np.zeros((count, 3)))

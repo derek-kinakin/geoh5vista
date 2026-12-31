@@ -203,6 +203,10 @@ bookkeeping fields such as `Azimuth` or `Dip`. Object-associated channels with
 bookkeeping names remain excluded. Native text channels on ordinary objects
 are not supported for round trips.
 
+Complex point and cell arrays are rejected on export: geoh5py's float
+conversion would discard their imaginary components. Split them explicitly
+into real and imaginary arrays before writing if both components are needed.
+
 Ordinary integer arrays must fit the signed 32-bit range; wider signed or
 unsigned inputs outside that range raise `ValueError` rather than wrapping.
 The minimum signed 32-bit value is the native integer no-data sentinel.

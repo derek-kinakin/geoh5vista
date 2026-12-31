@@ -65,6 +65,7 @@ def write_geoh5(
     ``data`` may be a dataset, a list, or a MultiBlock; nested MultiBlocks are
     flattened. ``entity_name`` overrides dataset names when supplied.
     The input datasets are not modified. Drillhole composites cannot be exported.
+    Complex point and cell arrays are rejected instead of losing their imaginary parts.
 
     ``compression`` is the gzip level for new geometry and data, from 0 (none)
     to 9. Higher levels write more slowly and can give smaller files.

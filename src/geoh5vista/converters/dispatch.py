@@ -13,7 +13,7 @@ from geoh5py.objects.object_base import ObjectBase
 from geoh5py.workspace.workspace import Workspace
 
 from ..io._visibility import entity_visibility, visibility_cache
-from .arrays import DEFAULT_COMPRESSION
+from .arrays import DEFAULT_COMPRESSION, _validate_complex_arrays
 from .blockmodel import vtk_to_blockmodel
 from .curve import vtk_to_curve
 from .drillholes import drillhole_to_vtk, drillholes_to_vtk
@@ -142,7 +142,8 @@ def vtkwrap(
     ``None`` is returned unchanged. Drillhole composites are not supported.
 
     Unsupported dataset and cell types raise ``RuntimeError``; errors from the
-    selected converter propagate to the caller.
+    selected converter propagate to the caller. Complex point and cell arrays
+    are rejected before any mixed-cell filtering.
     """
     if data is None:
         return None
@@ -151,6 +152,7 @@ def vtkwrap(
         in ("collar", "trace", "intervals", "points")
     ):
         raise ValueError("Drillhole composite export is not supported.")
+    _validate_complex_arrays(data)
     if isinstance(data, pyvista.PointSet):
         key = "PointSet"
     else:

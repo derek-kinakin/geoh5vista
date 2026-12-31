@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject complex observation arrays on export instead of discarding their
+  imaginary components.
 - Avoid adding empty PyVista metadata to leaf datasets when saving drillhole VTM
   composites, including when validation fails.
 - Preserve native float64 drillhole observations and sampling coordinates on

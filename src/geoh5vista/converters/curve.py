@@ -12,6 +12,7 @@ from geoh5py.workspace.workspace import Workspace
 from .arrays import (
     DEFAULT_COMPRESSION,
     _ordinary_referenced_metadata,
+    _validate_complex_arrays,
     _validate_export_arrays,
     add_data_to_geoh5,
     add_data_to_vtk,
@@ -197,6 +198,7 @@ def vtk_to_curve(
     two-point segments, with cell data repeated for each segment.
     An unchanged, provenance-marked generated Line Index is not written;
     edited or unmarked arrays are exported as ordinary data.
+    Complex point and cell arrays are rejected before splitting polylines.
 
     Parameters
     ----------
@@ -213,6 +215,7 @@ def vtk_to_curve(
         The newly created curve.
 
     """
+    _validate_complex_arrays(vtk)
     vtk = _line_segments(_without_unchanged_line_index(vtk))
     referenced = _ordinary_referenced_metadata(vtk)
     _validate_export_arrays(vtk, referenced)
