@@ -33,7 +33,10 @@ def save_drillholes(data: pyvista.MultiBlock, filename: str | Path) -> None:
     for index, _, block in data.recursive_iterator("all", node_type="child"):
         if block is None:
             continue
-        if "geoh5vista_boolean_arrays" in block.user_dict:
+        if (
+            "_PYVISTA_USER_DICT" in block.field_data
+            and "geoh5vista_boolean_arrays" in block.user_dict
+        ):
             raise ValueError("Reserved Boolean-array registry key is already present.")
         boolean_arrays = {
             association: [
@@ -98,7 +101,11 @@ def read_drillholes(filename: str | Path) -> pyvista.MultiBlock:
         block.user_dict.update(metadata)
     # VTK XML persists bool arrays as uint8 and does not retain PyVista's bool tracking.
     for block in data.recursive_iterator(node_type="child"):
-        if block is None or "geoh5vista_boolean_arrays" not in block.user_dict:
+        if (
+            block is None
+            or "_PYVISTA_USER_DICT" not in block.field_data
+            or "geoh5vista_boolean_arrays" not in block.user_dict
+        ):
             continue
         boolean_arrays = block.user_dict.pop("geoh5vista_boolean_arrays")
         if not isinstance(boolean_arrays, dict):

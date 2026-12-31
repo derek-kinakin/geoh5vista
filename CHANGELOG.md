@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Avoid adding empty PyVista metadata to leaf datasets when saving drillhole VTM
+  composites, including when validation fails.
 - Preserve native float64 drillhole observations and sampling coordinates on
   full, selective, and uncached direct reads.
 - Preserve uncached native float64 observation precision on ordinary object

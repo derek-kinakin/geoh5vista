@@ -55,7 +55,8 @@ with bookkeeping fields are checked across full and selective reads and export.
 Curve tests also cover repeated persisted round trips, saved VTK provenance,
 and source-authored or edited `Line Index` arrays.
 Drillhole tests cover float64 sampling coordinates and observations in legacy
-and concatenated layouts, cached edits, selective siblings, and channel padding.
+and concatenated layouts, cached edits, selective siblings, channel padding,
+and VTM persistence without mutating metadata-free input leaves.
 This is not exhaustive evidence for all geoh5 data types, metadata, or
 producer versions. The [conversion reference](../docs/conversion-reference.md)
 records intentional losses and unsupported directions. The CI fixtures are
@@ -70,8 +71,9 @@ objects across Points, Curve, Surface, Grid2D and BlockModel, and six holes
 from two concatenated drillhole files. They compare geometry, connectivity,
 point/cell/field arrays and referenced value maps between direct and selective
 reads; the writable objects are also exported, reopened and compared for
-geometry, connectivity, point/cell arrays and value maps. Drillhole export and
-complete metadata fidelity are not covered by these checks.
+geometry, connectivity, point/cell arrays and value maps. The drillhole
+composites are additionally saved and reopened as VTM. Drillhole export to geoh5
+and complete metadata fidelity are not covered by these checks.
 
 To run them in PowerShell, set the path explicitly:
 

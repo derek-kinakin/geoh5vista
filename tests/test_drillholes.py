@@ -683,6 +683,38 @@ def test_composite_persistence_without_mutation(tmp_path):
     assert dict(read_drillholes(tmp_path / "project.vtm")[0][0].user_dict) == original
 
 
+def test_vtm_persistence_does_not_add_metadata_to_plain_leaves(tmp_path):
+    plain = pv.PolyData([[1., 2., 3.]])
+    plain.field_data["values"] = np.array([7.0, 8.0])
+    boolean = pv.PolyData([[4., 5., 6.], [7., 8., 9.]])
+    boolean.point_data["flag"] = np.array([True, False])
+    nested = pv.MultiBlock({"plain": plain, "boolean": boolean})
+    composite = pv.MultiBlock({"nested": nested})
+    filename = tmp_path / "plain.vtm"
+
+    save_drillholes(composite, filename)
+    assert not composite.field_data and not nested.field_data
+    assert "_PYVISTA_USER_DICT" not in plain.field_data
+    assert "_PYVISTA_USER_DICT" not in boolean.field_data
+    np.testing.assert_array_equal(plain.field_data["values"], [7.0, 8.0])
+    restored = read_drillholes(filename)
+    assert "_PYVISTA_USER_DICT" not in restored["nested"]["plain"].field_data
+    np.testing.assert_array_equal(restored["nested"]["plain"].field_data["values"], [7.0, 8.0])
+    np.testing.assert_array_equal(restored["nested"]["boolean"].point_data["flag"], [True, False])
+    assert restored["nested"]["boolean"].point_data["flag"].dtype == bool
+
+
+def test_vtm_rejected_reserved_leaf_registry_does_not_mutate_input(tmp_path):
+    plain = pv.PolyData([[1., 2., 3.]])
+    reserved = pv.PolyData([[4., 5., 6.]])
+    reserved.user_dict["geoh5vista_boolean_arrays"] = {}
+    composite = pv.MultiBlock({"plain": plain, "reserved": reserved})
+
+    with pytest.raises(ValueError, match="Reserved Boolean-array registry"):
+        save_drillholes(composite, tmp_path / "reserved.vtm")
+    assert "_PYVISTA_USER_DICT" not in plain.field_data
+
+
 def test_merged_view_exact_points_and_interval_gaps(tmp_path):
     with Workspace.create(tmp_path / "merged.geoh5") as ws:
         group = DrillholeGroup.create(ws)

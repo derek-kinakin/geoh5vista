@@ -11,6 +11,7 @@ from geoh5py.workspace import Workspace
 
 from geoh5vista import catalog_geoh5, read_geoh5, read_geoh5_entities, write_geoh5
 from geoh5vista.converters.dispatch import geoh5wrap
+from geoh5vista.io.drillhole_vtm import read_drillholes, save_drillholes
 
 PRODUCER_OBJECTS = [
     ("points/pts_test_a.geoh5", "Points"),
@@ -98,7 +99,7 @@ def test_producer_object_selective_and_persisted_roundtrip(
 
 
 @pytest.mark.parametrize("filename", ["drillholes/dh_test_a.geoh5", "drillholes/dh_test_b.geoh5"])
-def test_producer_drillhole_selective_matches_direct(producer_assets, filename):
+def test_producer_drillhole_selective_and_vtm_roundtrip(producer_assets, tmp_path, filename):
     path = producer_assets / filename
     records = [
         item for item in catalog_geoh5(path)
@@ -111,3 +112,6 @@ def test_producer_drillhole_selective_matches_direct(producer_assets, filename):
             direct = geoh5wrap(workspace.get_entity(uid)[0])
             selected = read_geoh5_entities(path, uid)[0]
             _assert_composite_equal(direct, selected)
+            output = tmp_path / f"{uid}.vtm"
+            save_drillholes(direct, output)
+            _assert_composite_equal(direct, read_drillholes(output))
