@@ -17,16 +17,43 @@ from geoh5vista.converters.arrays import (
     get_data_type,
     get_vtk_array_association,
 )
+from geoh5vista.converters.blockmodel import blockmodel_to_vtk
 from geoh5vista.converters.dispatch import vtkwrap
 from geoh5vista.converters.metadata import (
     add_entity_metadata,
     restore_entity_metadata,
 )
-from geoh5vista.converters.points import vtk_to_points
+from geoh5vista.converters.points import points_to_vtk, vtk_to_points
 from geoh5vista.io.readers import read_geoh5
 from geoh5vista.io.writers import write_geoh5
 
 VERTICES = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], dtype=float)
+
+
+@pytest.mark.parametrize("grid", [False, True])
+def test_direct_conversion_preserves_in_place_cached_float_edits(tmp_path: Path, grid: bool):
+    path = tmp_path / "source.geoh5"
+    with Workspace.create(path) as ws:
+        if grid:
+            target = BlockModel.create(
+                ws, u_cell_delimiters=np.arange(3.0),
+                v_cell_delimiters=np.arange(3.0), z_cell_delimiters=np.arange(3.0),
+            )
+            count, association = 8, "CELL"
+        else:
+            target = Points.create(ws, vertices=VERTICES)
+            count, association = len(VERTICES), "VERTEX"
+        target.add_data({"values": {"association": association, "values": np.full(count, 5.)}})
+        uid = target.uid
+    with Workspace(path, mode="r") as ws:
+        target = ws.get_entity(uid)[0]
+        data = target.get_data("values")[0]
+        data.values[0] = 42.
+        mesh = blockmodel_to_vtk(target) if grid else points_to_vtk(target)
+        actual = mesh.cell_data["values"] if grid else mesh.point_data["values"]
+        expected = np.full(count, 5.)
+        expected[0] = 42.
+        np.testing.assert_array_equal(actual, expected)
 
 
 @pytest.mark.parametrize("grid", [False, True])

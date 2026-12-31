@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Final
+from typing import Final, TypeGuard
+from uuid import UUID
 
 import numpy as np
 import pyvista
@@ -43,6 +44,9 @@ DEFAULT_COMPRESSION: Final = 2
 
 _FLOAT_VALIDATION_CHUNK: Final = 262_144
 _UNCACHED_READS: ContextVar[bool] = ContextVar("geoh5vista_uncached_reads", default=False)
+_FLOAT_OVERRIDES: ContextVar[Mapping[UUID, np.ndarray] | None] = ContextVar(
+    "geoh5vista_float_overrides", default=None,
+)
 
 
 @contextmanager
@@ -60,11 +64,47 @@ def uncached_data_reads() -> Iterator[None]:
         _UNCACHED_READS.reset(token)
 
 
+@contextmanager
+def _preserved_float_values(values: Mapping[UUID, np.ndarray]) -> Iterator[None]:
+    token = _FLOAT_OVERRIDES.set(values)
+    try:
+        yield
+    finally:
+        _FLOAT_OVERRIDES.reset(token)
+
+
+def _needs_float_preservation(values: object) -> TypeGuard[np.ndarray]:
+    return (
+        isinstance(values, np.ndarray)
+        and values.dtype.kind == "f"
+        and values.dtype.itemsize > np.dtype(DataTypeEnum.FLOAT.value).itemsize
+    )
+
+
+def _normalize_float_byteorder(values: np.ndarray) -> np.ndarray:
+    if values.dtype.kind == "f" and not values.dtype.isnative:
+        values = values.astype(values.dtype.newbyteorder("="))
+        values[values == FLOAT_NDV] = np.nan
+    return values
+
+
 def _data_values(data: Data) -> np.ndarray | None:
+    overrides = _FLOAT_OVERRIDES.get()
+    if isinstance(data, FloatData) and overrides is not None and data.uid in overrides:
+        return data.format_length(overrides[data.uid])
     # An existing cache may hold unsaved in-place edits, so it wins over the file.
-    if not _UNCACHED_READS.get() or getattr(data, "_values", None) is not None:
+    if getattr(data, "_values", None) is not None:
         return data.values
-    return data.validate_values(data.workspace.fetch_values(data))
+    if isinstance(data, FloatData) and data.on_file:
+        values = data.workspace.fetch_values(data)
+        if isinstance(values, np.ndarray):
+            values = _normalize_float_byteorder(values)
+        if _needs_float_preservation(values):
+            return data.format_length(values)
+        return data.validate_values(values)
+    if _UNCACHED_READS.get():
+        return data.validate_values(data.workspace.fetch_values(data))
+    return data.values
 
 
 def add_data_to_vtk(
@@ -75,7 +115,8 @@ def add_data_to_vtk(
     Data is added as point or cell arrays. Boolean channels are imported as
     boolean arrays. Referenced codes and their value maps are retained;
     companion text arrays are optional. Native colour channels are imported
-    as four-component unsigned 8-bit RGBA arrays.
+    as four-component unsigned 8-bit RGBA arrays. Uncached float64 channels
+    retain their stored precision; an existing geoh5py cache takes precedence.
 
     Parameters
     ----------
@@ -103,7 +144,7 @@ def add_data_to_vtk(
     used = set(output.point_data.keys()) | set(output.cell_data.keys())
     provenance = {}
     for data in fields:
-        values = data.values
+        values = _data_values(data) if isinstance(data, FloatData) else data.values
         if values is None:
             continue
         association = data.association.name
@@ -215,7 +256,8 @@ def add_data_to_vtk_grid(
 
     This function is specialized for grid objects like ``BlockModel``, where
     data needs to be reshaped and transposed to match the VTK cell
-    ordering.
+    ordering. Uncached float64 channels retain their stored precision; an
+    existing geoh5py cache takes precedence.
 
     Parameters
     ----------

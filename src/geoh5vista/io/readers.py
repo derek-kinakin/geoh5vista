@@ -45,6 +45,9 @@ def read_geoh5(
 ) -> pyvista.MultiBlock:
     """Load a geoh5 workspace and convert its entities to a ``pyvista.MultiBlock``.
 
+    Native float64 observation channels retain their precision for Points,
+    Curve, Surface, Grid2D and BlockModel.
+
     Parameters
     ----------
     workspace_path : str or pathlib.Path

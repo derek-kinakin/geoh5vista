@@ -27,6 +27,11 @@ from geoh5py.shared.utils import INV_KEY_MAP, str_json_to_dict
 from geoh5py.workspace import Workspace
 from geoh5py.workspace.workspace import TYPE_UID_TO_CLASS
 
+from ..converters.arrays import (
+    _needs_float_preservation,
+    _normalize_float_byteorder,
+    _preserved_float_values,
+)
 from ..converters.dispatch import entities_to_vtk
 from ..models import WorkspaceHierarchy
 from ._hdf5 import project_group
@@ -114,7 +119,8 @@ def _native_values(source: h5py.File, handle: h5py.Group):
     project = project_group(source)
     key = "{" + str(_uuid(handle.attrs["ID"])) + "}"
     if "Data" in project and key in project["Data"]:
-        return H5Reader.fetch_values(source, _uuid(handle.attrs["ID"]))
+        values = H5Reader.fetch_values(source, _uuid(handle.attrs["ID"]))
+        return _normalize_float_byteorder(values) if isinstance(values, np.ndarray) else values
     if "Data" not in handle:
         return None
     values = safe_load_dataset(handle["Data"], handle.name)
@@ -124,6 +130,7 @@ def _native_values(source: h5py.File, handle: h5py.Group):
         ])
         return values[0] if len(values) == 1 else values
     if values.dtype.kind == "f":
+        values = _normalize_float_byteorder(values)
         values[values == FLOAT_NDV] = np.nan
     return values
 
@@ -311,6 +318,7 @@ def read_geoh5_entities(
     H5Reader supplies native attributes and types; concatenated indices and
     selected payload slices are read with h5py. All selected channels are retained.
     Set ``referenced_labels=True`` to expand supported referenced codes to text arrays.
+    Float64 observation channels retain their precision on ordinary supported objects.
 
     The source is opened read-only. Entities are reconstructed in an owned
     in-memory workspace using public APIs; only detached PyVista blocks escape.
@@ -343,6 +351,7 @@ def read_geoh5_entities(
             if entry.family == "object" and not entry.conversion_supported:
                 raise ValueError(f"No converter is registered for entity {uid}.")
         selected = {UUID(node.uid) for node in hierarchy.select(requested)}
+        float_values: dict[UUID, np.ndarray] = {}
         with Workspace(
             version=version, distance_unit=project.attrs.get("Distance unit", "meter"),
         ) as workspace:
@@ -428,7 +437,17 @@ def read_geoh5_entities(
                         if attrs is None or data_type is None:
                             raise ValueError(f"Cannot fetch data attributes for {child_uid}.")
                         attrs["parent"] = entity
-                        attrs["values"] = _native_values(source, child)
+                        values = _native_values(source, child)
+                        if (
+                            entity.__class__.__name__
+                            in {"Points", "Curve", "Surface", "Grid2D", "BlockModel"}
+                            and str(data_type.get("primitive_type", "")).upper() == "FLOAT"
+                            and _needs_float_preservation(values)
+                        ):
+                            float_values[child_uid] = values
+                            attrs["values"] = None
+                        else:
+                            attrs["values"] = values
                         workspace.create_entity(
                             Data, entity=attrs, entity_type=data_type,
                             save_on_creation=False,
@@ -452,8 +471,9 @@ def read_geoh5_entities(
                     isinstance(entity, ObjectBase) and entity.parent.uid in selected_groups
                 )
             ]
-            return entities_to_vtk(
-                ordered, drillhole_representation=drillhole_representation,
-                curve_tolerance=curve_tolerance,
-                referenced_labels=referenced_labels,
-            )
+            with _preserved_float_values(float_values):
+                return entities_to_vtk(
+                    ordered, drillhole_representation=drillhole_representation,
+                    curve_tolerance=curve_tolerance,
+                    referenced_labels=referenced_labels,
+                )

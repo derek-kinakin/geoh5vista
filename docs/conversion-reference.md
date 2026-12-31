@@ -209,14 +209,18 @@ The minimum signed 32-bit value is the native integer no-data sentinel.
 Referenced arrays with preserved value-map metadata use their separate unsigned
 32-bit code range.
 
-geoh5py 0.14 converts floating-point observation channels to float32 on both
-read and write, even when the source channel is float64. Ordinary finite values
-are therefore rounded to float32 precision. Export rejects finite values that
-would overflow to infinity, underflow to zero, or round to the float no-data
-sentinel (which reads back as NaN). NaN, infinity, zero and representable
-subnormal values are accepted. This limitation applies to data channels, not
-the float64 geometry described below. An existing float64 native channel can
-already lose precision or range when geoh5py reads it.
+For Points, Curve, Surface, Grid2D and BlockModel, the full and selective
+readers preserve native float64 observation channels. Direct converters also
+preserve uncached float64 values, but respect an existing geoh5py value cache,
+which may already have been rounded or edited. This preservation does not
+extend to drillhole channels.
+
+geoh5py 0.14 converts floating-point observation channels to float32 when
+writing, so ordinary finite values are rounded to float32 precision. Export
+rejects finite values that would overflow to infinity, underflow to zero, or
+round to the float no-data sentinel (which reads back as NaN). NaN, infinity,
+zero and representable subnormal values are accepted. This limitation applies
+to data channels, not the float64 geometry described below.
 
 Referenced arrays on Points, Curve, Surface, Grid2D and BlockModel import as
 numeric codes by default. Native `VERTEX` and `CELL` associations are mapped

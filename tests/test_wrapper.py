@@ -15,7 +15,7 @@ from geoh5py.objects.surface import Surface
 from geoh5py.shared import FLOAT_NDV
 from geoh5py.workspace import Workspace
 
-from geoh5vista.converters.dispatch import VTKWRAPPERS, entities_to_vtk, vtkwrap
+from geoh5vista.converters.dispatch import VTKWRAPPERS, entities_to_vtk, geoh5wrap, vtkwrap
 from geoh5vista.io.readers import read_geoh5
 from geoh5vista.io.selective import read_geoh5_entities
 from geoh5vista.io.writers import write_geoh5
@@ -544,39 +544,97 @@ def test_float_values_roundtrip_at_geoh5_float_precision(tmp_path: Path, kind: s
     np.testing.assert_array_equal(restored, values.astype(np.float32))
 
 
-@pytest.mark.parametrize("kind", ["points", "grid2d", "blockmodel"])
-def test_read_float64_native_channel_uses_geoh5py_precision(tmp_path: Path, kind: str):
+@pytest.mark.parametrize(
+    "kind", ["points", "curve", "surface", "grid2d", "blockmodel", "structured"]
+)
+@pytest.mark.parametrize("byteorder", ["<", ">"])
+def test_read_float64_native_channel_preserves_precision(
+    tmp_path: Path, kind: str, byteorder: str,
+):
     mesh = _roundtrip_mesh(kind)
-    association = "point_data" if kind == "points" else "cell_data"
+    association = "point_data" if kind in ("points", "curve", "surface") else "cell_data"
     count = mesh.n_points if association == "point_data" else mesh.n_cells
-    expected = np.arange(count, dtype=np.float64) + 1.123456789012345
-    getattr(mesh, association)["values"] = expected
+    source_values = np.resize(np.array([
+        1.123456789012345, 1e300, 1e-300, np.float64(np.float32(FLOAT_NDV)),
+        FLOAT_NDV, np.nan,
+    ]), count)
+    expected = source_values.copy()
+    expected[expected == FLOAT_NDV] = np.nan
+    getattr(mesh, association)["values"] = np.ones(count)
     path = tmp_path / "source.geoh5"
     write_geoh5(mesh, path, entity_name="model")
     with Workspace(path, mode="r") as ws:
         entity = ws.get_entity("model")[0]
         entity_uid = entity.uid
         data_uid = entity.get_data("values")[0].uid
-        if kind == "blockmodel":
+        if kind in ("blockmodel", "structured"):
             n_u, n_v, n_z = entity.shape
-            native_values = expected.reshape((n_u, n_v, n_z), order="F")
+            native_values = source_values.reshape((n_u, n_v, n_z), order="F")
             native_values = native_values.transpose(1, 0, 2).flatten(order="C")
         else:
-            native_values = expected
+            native_values = source_values
     with h5py.File(path, "r+") as file:
         group = file["GEOSCIENCE"]["Data"][f"{{{data_uid}}}"]
         del group["Data"]
-        group.create_dataset("Data", data=native_values)
+        group.create_dataset("Data", data=native_values.astype(f"{byteorder}f8"))
 
+    with Workspace(path, mode="r") as ws:
+        entity = ws.get_entity("model")[0]
+        data = entity.get_data("values")[0]
+        assert data._values is None
+        direct = geoh5wrap(entity)
+        assert data._values is None
     full = read_geoh5(path)["model"]
     selected = read_geoh5_entities(path, entity_uid)[0]
-    for restored in (full, selected):
-        np.testing.assert_array_equal(
-            getattr(restored, association)["values"], expected.astype(np.float32)
-        )
+    for restored in (direct, full, selected):
+        np.testing.assert_array_equal(getattr(restored, association)["values"], expected)
+        assert getattr(restored, association)["values"].dtype == np.float64
     with h5py.File(path, "r") as file:
         actual = file["GEOSCIENCE"]["Data"][f"{{{data_uid}}}"]["Data"][:]
     np.testing.assert_array_equal(actual, native_values)
+
+
+def test_short_float64_channel_is_padded_without_losing_precision(tmp_path: Path):
+    mesh = _roundtrip_mesh("points")
+    mesh.point_data["values"] = np.ones(mesh.n_points)
+    path = tmp_path / "source.geoh5"
+    write_geoh5(mesh, path, entity_name="model")
+    with Workspace(path, mode="r") as ws:
+        entity = ws.get_entity("model")[0]
+        entity_uid = entity.uid
+        data_uid = entity.get_data("values")[0].uid
+    values = np.array([1.123456789012345, 1e300])
+    with h5py.File(path, "r+") as file:
+        group = file["GEOSCIENCE"]["Data"][f"{{{data_uid}}}"]
+        del group["Data"]
+        group.create_dataset("Data", data=values)
+    expected = np.r_[values, np.full(mesh.n_points - len(values), np.nan)]
+
+    for restored in (read_geoh5(path)["model"], read_geoh5_entities(path, entity_uid)[0]):
+        np.testing.assert_array_equal(restored.point_data["values"], expected)
+
+
+def test_big_endian_float32_nodata_is_decoded_by_all_read_paths(tmp_path: Path):
+    mesh = _roundtrip_mesh("points")
+    mesh.point_data["values"] = np.ones(mesh.n_points)
+    path = tmp_path / "source.geoh5"
+    write_geoh5(mesh, path, entity_name="model")
+    with Workspace(path, mode="r") as ws:
+        entity = ws.get_entity("model")[0]
+        entity_uid = entity.uid
+        data_uid = entity.get_data("values")[0].uid
+    values = np.resize(np.array([FLOAT_NDV, 1.5], dtype=">f4"), mesh.n_points)
+    with h5py.File(path, "r+") as file:
+        group = file["GEOSCIENCE"]["Data"][f"{{{data_uid}}}"]
+        del group["Data"]
+        group.create_dataset("Data", data=values)
+    with Workspace(path, mode="r") as ws:
+        direct = geoh5wrap(ws.get_entity(entity_uid)[0])
+    expected = values.astype(np.float32)
+    expected[expected == np.float32(FLOAT_NDV)] = np.nan
+
+    for restored in (direct, read_geoh5(path)["model"], read_geoh5_entities(path, entity_uid)[0]):
+        np.testing.assert_array_equal(restored.point_data["values"], expected)
 
 
 @pytest.mark.parametrize(

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve uncached native float64 observation precision on ordinary object
+  and block-model reads while respecting cached geoh5py edits.
 - Reject finite float-channel values that would become infinity, zero, or
   no-data during geoh5py conversion; document float32 observation precision.
 - Reject same-association output name collisions and existing target channel
