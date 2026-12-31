@@ -53,6 +53,8 @@ degenerate cells in otherwise valid persisted meshes. Observation names shared
 with bookkeeping fields are checked across full and selective reads and export.
 Curve tests also cover repeated persisted round trips, saved VTK provenance,
 and source-authored or edited `Line Index` arrays.
+Drillhole tests cover float64 sampling coordinates and observations in legacy
+and concatenated layouts, cached edits, selective siblings, and channel padding.
 This is not exhaustive evidence for all geoh5 data types, metadata, or
 producer versions. The [conversion reference](../docs/conversion-reference.md)
 records intentional losses and unsupported directions. The CI fixtures are

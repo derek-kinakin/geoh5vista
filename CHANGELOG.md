@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve native float64 drillhole observations and sampling coordinates on
+  full, selective, and uncached direct reads.
 - Preserve uncached native float64 observation precision on ordinary object
   and block-model reads while respecting cached geoh5py edits.
 - Reject finite float-channel values that would become infinity, zero, or

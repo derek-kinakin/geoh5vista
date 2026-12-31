@@ -88,10 +88,11 @@ def _normalize_float_byteorder(values: np.ndarray) -> np.ndarray:
     return values
 
 
-def _data_values(data: Data) -> np.ndarray | None:
+def _data_values(data: Data, *, format_length: bool = True) -> np.ndarray | None:
     overrides = _FLOAT_OVERRIDES.get()
     if isinstance(data, FloatData) and overrides is not None and data.uid in overrides:
-        return data.format_length(overrides[data.uid])
+        values = overrides[data.uid]
+        return data.format_length(values) if format_length else values
     # An existing cache may hold unsaved in-place edits, so it wins over the file.
     if getattr(data, "_values", None) is not None:
         return data.values
@@ -100,7 +101,9 @@ def _data_values(data: Data) -> np.ndarray | None:
         if isinstance(values, np.ndarray):
             values = _normalize_float_byteorder(values)
         if _needs_float_preservation(values):
-            return data.format_length(values)
+            return data.format_length(values) if format_length else values
+        if not format_length and values is not None:
+            return data.format_type(values)
         return data.validate_values(values)
     if _UNCACHED_READS.get():
         return data.validate_values(data.workspace.fetch_values(data))

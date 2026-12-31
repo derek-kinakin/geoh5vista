@@ -209,11 +209,11 @@ The minimum signed 32-bit value is the native integer no-data sentinel.
 Referenced arrays with preserved value-map metadata use their separate unsigned
 32-bit code range.
 
-For Points, Curve, Surface, Grid2D and BlockModel, the full and selective
-readers preserve native float64 observation channels. Direct converters also
-preserve uncached float64 values, but respect an existing geoh5py value cache,
-which may already have been rounded or edited. This preservation does not
-extend to drillhole channels.
+For Points, Curve, Surface, Grid2D, BlockModel and drillholes, the full and
+selective readers preserve native float64 observation channels. Drillhole
+sampling depths and interval bounds are preserved as well. Direct converters
+also preserve uncached float64 values, but respect an existing geoh5py value
+cache, which may already have been rounded or edited.
 
 geoh5py 0.14 converts floating-point observation channels to float32 when
 writing, so ordinary finite values are rounded to float32 precision. Export

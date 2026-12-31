@@ -440,7 +440,7 @@ def read_geoh5_entities(
                         values = _native_values(source, child)
                         if (
                             entity.__class__.__name__
-                            in {"Points", "Curve", "Surface", "Grid2D", "BlockModel"}
+                            in {"Points", "Curve", "Surface", "Grid2D", "BlockModel", "Drillhole"}
                             and str(data_type.get("primitive_type", "")).upper() == "FLOAT"
                             and _needs_float_preservation(values)
                         ):

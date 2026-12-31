@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import warnings
 from dataclasses import dataclass
 from itertools import pairwise
@@ -12,12 +13,14 @@ import h5py
 import numpy as np
 import pyvista
 from geoh5py.data import BooleanData, Data, ReferencedData
+from geoh5py.data.float_data import FloatData
 from geoh5py.groups.drillhole import DrillholeGroup
 from geoh5py.objects.drillhole import Drillhole
 from geoh5py.shared.concatenation.drillhole import ConcatenatedDrillhole
 
 from ..io._hdf5 import project_group
 from ..io._visibility import _concatenated_records, entity_visibility, visibility_cache
+from .arrays import _data_values
 from .metadata import _unique_name, add_entity_metadata
 
 __all__ = (
@@ -39,6 +42,34 @@ class _Table:
     locations: np.ndarray
     data: list[_Field]
     source_rows: np.ndarray
+
+
+def _table_values(data: Data, *, modern: bool, length: int | None = None):
+    """Read float table values without geoh5py caching rounded coordinates."""
+    if not isinstance(data, FloatData):
+        if modern and getattr(data, "_values", None) is None:
+            group = data.property_group
+            coordinate = (group.depth_ or group.from_) if group is not None else None
+            if coordinate is not None and getattr(coordinate, "_values", None) is None:
+                # Length validation may otherwise leave a rounded coordinate cache behind.
+                try:
+                    return data.values
+                finally:
+                    coordinate._values = None
+        return data.values
+    cached = getattr(data, "_values", None) is not None
+    values = _data_values(data, format_length=not modern)
+    if modern and not cached and values is not None and length is not None:
+        values = np.ravel(values)
+        if len(values) < length:
+            values = np.pad(values, (0, length - len(values)), constant_values=np.nan)
+        elif len(values) > length and data.association.name != "OBJECT":
+            logging.getLogger(__name__).warning(
+                "Input 'values' of shape (%s,) expected. Array of shape %s provided for data %s.",
+                length, values.shape, data.name,
+            )
+            values = values[:length]
+    return values
 
 
 def _normalize_table(
@@ -65,13 +96,17 @@ def _normalize_table(
     rows = np.flatnonzero(valid)
     normalized = []
     for data in fields:
-        values = data.values
+        values = _table_values(data, modern=not legacy, length=len(locations))
         if values is not None:
             values = np.asarray(values)
             if values.ndim != 1 or len(values) > len(locations):
                 raise ValueError(f"Data {data.name!r} does not match table {name!r}.")
             if legacy:
-                values = np.asarray(data.validate_values(values))
+                values = np.asarray(
+                    data.format_length(values)
+                    if isinstance(data, FloatData)
+                    else data.validate_values(values)
+                )
             if len(values) != len(locations):
                 raise ValueError(f"Data {data.name!r} does not match table {name!r}.")
             values = values[rows]
@@ -87,10 +122,22 @@ def _tables(hole: Drillhole) -> list[_Table]:
             if group.property_group_type not in ("Depth table", "Interval table"):
                 continue
             sampled_uids.update(group.properties or [])
-            locations = group.locations
+            coordinates = [group.depth_, group.from_, group.to_]
+            depth, start, stop = coordinates
+            if depth is not None:
+                locations = _table_values(depth, modern=True)
+            elif start is not None and stop is not None:
+                starts = _table_values(start, modern=True)
+                stops = _table_values(
+                    stop, modern=True, length=len(starts) if starts is not None else None,
+                )
+                locations = (
+                    np.c_[starts, stops] if starts is not None and stops is not None else None
+                )
+            else:
+                locations = None
             if locations is None:
                 raise ValueError(f"Sampling table {group.name!r} has no depth coordinates.")
-            coordinates = [group.depth_, group.from_, group.to_]
             coordinate_uids = {d.uid for d in coordinates if d is not None}
             fields = [
                 hole.get_data(uid)[0]
@@ -123,7 +170,10 @@ def _tables(hole: Drillhole) -> list[_Table]:
                     "intervals",
                     None,
                     "intervals",
-                    np.c_[hole.from_.values, hole.to_.values],
+                    np.c_[
+                        _table_values(hole.from_, modern=False),
+                        _table_values(hole.to_, modern=False),
+                    ],
                     [
                         d
                         for d in fields
@@ -139,7 +189,7 @@ def _tables(hole: Drillhole) -> list[_Table]:
                     "depths",
                     None,
                     "points",
-                    np.asarray(hole.depths.validate_values(hole.depths.values)),
+                    np.asarray(_table_values(hole.depths, modern=False)),
                     [
                         d
                         for d in fields
@@ -406,6 +456,8 @@ def drillhole_to_vtk(
     original row IDs and recording omitted bounds in the table metadata.
     ``representation="merged"`` requests a common-line visualization instead
     of the default composite and rejects overlapping valid observations.
+    Uncached float64 observations and sampling coordinates retain their
+    stored precision; existing geoh5py value caches take precedence.
     """
     if not isinstance(hole, Drillhole):
         raise TypeError("Expected a geoh5py Drillhole.")
@@ -471,7 +523,8 @@ def drillhole_to_vtk(
         and d.name not in ("Visual Parameters", "UserComments")
     ]
     for data in object_data:
-        values = None if data.values is None else np.asarray(data.values)
+        values = _table_values(data, modern=isinstance(hole, ConcatenatedDrillhole))
+        values = None if values is None else np.asarray(values)
         size = len(values) if values is not None else 0
         _add_arrays(
             result["collar"], [_Field(data, values)], np.arange(size),

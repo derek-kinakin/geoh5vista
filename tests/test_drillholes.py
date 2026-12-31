@@ -6,6 +6,7 @@ import pytest
 import pyvista as pv
 from geoh5py.groups import DrillholeGroup
 from geoh5py.objects import Drillhole
+from geoh5py.shared import FLOAT_NDV
 from geoh5py.workspace import Workspace
 
 from geoh5vista.converters import drillholes
@@ -61,6 +62,142 @@ def add_tables(hole):
             }
         }
     )
+
+
+@pytest.mark.parametrize("version", [1.0, 2.1])
+@pytest.mark.parametrize("byteorder", ["<", ">"])
+def test_native_float64_drillhole_tables_and_object_data(tmp_path, version, byteorder):
+    path = tmp_path / "native-drillhole.geoh5"
+    with Workspace(path, version=version) as ws:
+        group = DrillholeGroup.create(ws, name="Holes")
+        hole = make_hole(ws, group)
+        hole.add_data({
+            "assay": {
+                "from-to": np.array([[1.0, 10.0], [20.0, 30.0]]),
+                "values": np.array([1.0, 2.0]),
+            },
+        })
+        hole.add_data({
+            "code": {
+                "from-to": np.array([[1.0, 10.0], [20.0, 30.0]]),
+                "values": np.array([1, 2]),
+            },
+        })
+        hole.add_data({"log": {"depth": np.array([5.0, 15.0]), "values": np.ones(2)}})
+        hole.add_data({"scalar": {"association": "OBJECT", "values": np.ones(1)}})
+        hole_uid, group_uid = hole.uid, group.uid
+        data_uids = {child.name: child.uid for child in hole.children if hasattr(child, "values")}
+        if version > 1:
+            sibling = make_hole(ws, group, "sibling")
+            sibling.add_data({
+                "assay": {
+                    "from-to": np.array([[3.0, 4.0]]),
+                    "values": np.array([99.0]),
+                },
+            })
+            sibling.add_data({"log": {"depth": np.array([7.0]), "values": np.array([88.0])}})
+            sibling.add_data({"scalar": {"association": "OBJECT", "values": np.array([77.0])}})
+
+    values = {
+        "FROM": [1.123456789012345, 20.123456789012345],
+        "TO": [10.123456789012345, 30.123456789012345],
+        "DEPTH": [5.123456789012345, 15.123456789012345],
+        "assay": [1e300, FLOAT_NDV],
+        "log": [1e-300, 1.123456789012345],
+        "scalar": [1.23456789012345],
+    }
+    with h5py.File(path, "r+") as file:
+        project = file["GEOSCIENCE"]
+        for name, first_values in values.items():
+            if version == 1.0:
+                parent = project["Data"][f"{{{data_uids[name]}}}"]
+                label = "Data"
+            else:
+                storage = project["Groups"][f"{{{group_uid}}}"]["Concatenated Data"]
+                parent = storage["Data"]
+                label = name
+            existing = parent[label][:]
+            replacement = existing.astype(f"{byteorder}f8")
+            replacement[existing == np.float32(FLOAT_NDV)] = FLOAT_NDV
+            start = 0
+            if version > 1:
+                row = next(
+                    row for row in storage["Index"][name]
+                    if row["Object ID"].decode().strip("{}") == str(hole_uid)
+                )
+                start = int(row["Start index"])
+            replacement[start:start + len(first_values)] = first_values
+            del parent[label]
+            parent.create_dataset(label, data=replacement)
+
+    with Workspace(path, mode="r") as ws:
+        hole = ws.get_entity(hole_uid)[0]
+        direct = drillhole_to_vtk(hole)
+        repeated = drillhole_to_vtk(hole)
+    full = read_geoh5(path)["Holes"]["DH-01"]
+    selected = read_geoh5_entities(path, hole_uid)[0]
+    for result in (direct, repeated, full, selected):
+        intervals = result["intervals"][0]
+        points = result["points"][0]
+        np.testing.assert_array_equal(intervals.cell_data["from"], values["FROM"])
+        np.testing.assert_array_equal(intervals.cell_data["to"], values["TO"])
+        np.testing.assert_array_equal(intervals.cell_data["assay"], [1e300, np.nan])
+        np.testing.assert_array_equal(intervals.cell_data["code"], [1, 2])
+        np.testing.assert_array_equal(points.point_data["depth"], values["DEPTH"])
+        np.testing.assert_array_equal(points.point_data["log"], values["log"])
+        np.testing.assert_array_equal(result["collar"].point_data["scalar"], values["scalar"])
+
+    with Workspace(path, mode="r") as ws:
+        hole = ws.get_entity(hole_uid)[0]
+        hole.get_data("FROM")[0].values[0] = 1.5
+        hole.get_data("log")[0].values[0] = 42.0
+        cached = drillhole_to_vtk(hole)
+        assert cached["intervals"][0].cell_data["from"][0] == 1.5
+        assert cached["points"][0].point_data["log"][0] == 42.0
+
+
+@pytest.mark.parametrize("version", [1.0, 2.1])
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ([1.123456789012345], [1.123456789012345, np.nan]),
+        ([1.123456789012345, 2.123456789012345, 3.0],
+         [1.123456789012345, 2.123456789012345]),
+    ],
+)
+def test_float64_drillhole_channel_length_is_aligned(tmp_path, version, payload, expected, caplog):
+    path = tmp_path / "short.geoh5"
+    with Workspace(path, version=version) as ws:
+        group = DrillholeGroup.create(ws, name="Holes")
+        hole = make_hole(ws, group)
+        hole.add_data({"log": {"depth": np.array([5.0, 15.0]), "values": np.ones(2)}})
+        hole_uid, group_uid, data_uid = hole.uid, group.uid, hole.get_data("log")[0].uid
+    with h5py.File(path, "r+") as file:
+        project = file["GEOSCIENCE"]
+        if version == 1.0:
+            parent = project["Data"][f"{{{data_uid}}}"]
+            label = "Data"
+        else:
+            storage = project["Groups"][f"{{{group_uid}}}"]["Concatenated Data"]
+            parent = storage["Data"]
+            label = "log"
+            index = storage["Index"]["log"][:]
+            index[0]["Size"] = len(payload)
+            storage["Index"]["log"][:] = index
+        del parent[label]
+        parent.create_dataset(label, data=np.array(payload))
+    with Workspace(path, mode="r") as ws:
+        direct = drillhole_to_vtk(ws.get_entity(hole_uid)[0])
+    for result in (
+        direct,
+        read_geoh5(path)["Holes"]["DH-01"],
+        read_geoh5_entities(path, hole_uid)[0],
+    ):
+        np.testing.assert_array_equal(
+            result["points"][0].point_data["log"], expected,
+        )
+    if len(payload) > 2:
+        assert "expected. Array of shape" in caplog.text
 
 
 def test_modern_independent_tables_without_stored_trace(tmp_path):
