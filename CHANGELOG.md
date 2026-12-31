@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve Slicer plane positions at large coordinates and reject invalid
+  positions or normals explicitly.
 - Correct `vtkwrap`'s workspace contract: file paths are not supported;
   pass an open `Workspace` or use `write_geoh5` for paths.
 - Use consistent StructuredGrid rounding tolerances when creating a

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 
+import numpy as np
 import pyvista
 from geoh5py.objects.slicer import Slicer
 
@@ -61,6 +62,9 @@ def slicer_to_vtk_plane(slicer: Slicer) -> pyvista.DataSet:
     """Convert the Slicer position and orientation to a ``pyvista.PolyData`` object with
     custom metadata describing the slicer.
 
+    The plane is generated locally and translated in float64 to preserve the
+    stored position. Its local geometry retains PyVista's plane precision.
+
     Parameters
     ----------
     slicer : geoh5py.objects.slicer.Slicer
@@ -71,9 +75,17 @@ def slicer_to_vtk_plane(slicer: Slicer) -> pyvista.DataSet:
     pyvista.PolyData
         The slicer geometry as a PolyData object.
 
+    Raises
+    ------
+    ValueError
+        If Visual Parameters lack a finite position or a finite nonzero normal.
+
     """
 
-    slicer_params = slicer.get_data("Visual Parameters")[0].xml # type: ignore
+    parameters = slicer.get_data("Visual Parameters")
+    if not parameters or parameters[0].xml is None:
+        raise ValueError("Slicer is missing Visual Parameters XML.")
+    slicer_params = parameters[0].xml
 
     # Try the XML-based extraction
     position_values, orientation_values = _extract_slicer_position_orientation_from_element(
@@ -86,9 +98,21 @@ def slicer_to_vtk_plane(slicer: Slicer) -> pyvista.DataSet:
             "Failed to extract slicer position and orientation from Visual Parameters."
         )
 
-    output = pyvista.Plane(center=position_values,
-                           direction=orientation_values,
-                           )
+    position = np.asarray(position_values, dtype=np.float64)
+    normal = np.asarray(orientation_values, dtype=np.float64)
+    if (
+        position.shape != (3,) or normal.shape != (3,)
+        or not np.isfinite(position).all() or not np.isfinite(normal).all()
+    ):
+        raise ValueError("Slicer position and orientation must contain three finite coordinates.")
+    scale = np.max(np.abs(normal))
+    if scale == 0:
+        raise ValueError("Slicer orientation must be nonzero.")
+    normal = normal / scale
+    normal /= np.linalg.norm(normal)
+
+    output = pyvista.Plane(direction=normal)
+    output.points = np.asarray(output.points, dtype=np.float64) + position
 
     output = add_entity_metadata(output, slicer)
     output.user_dict["normal"] = orientation_values

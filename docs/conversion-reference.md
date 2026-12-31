@@ -101,12 +101,16 @@ accepts `mode="r+"`; file-creating and truncating modes are rejected.
 | 2D Grid      | ImageData                  | Yes             | Yes            | Cell grid with point dimensions (nU + 1) x (nV + 1) x 1 |
 | Block model  | ImageData / StructuredGrid | Yes             | Yes            | ImageData for uniform spacing within each axis; StructuredGrid for variable spacing |
 | Drillholes   | Nested MultiBlock          | Yes             | No             | Independent collars, traces, and sampling tables; optional merged PolyData view |
-| Slicer       | PolyData                   | Yes             | No             | Geometry available as object metadata                         |
+| Slicer       | PolyData                   | Yes             | No             | Plane position and normal in object metadata                 |
 | Label        | PolyData                   | Yes             | No             | Line from label position to target position; label text in `user_dict["geoh5"]["label"]` |
 
 Converted workspace blocks have unique keys even when source names collide.
 The original entity name and UID remain in the block's `user_dict["geoh5"]`
 display and source metadata.
+
+Slicer planes are generated locally using PyVista's plane precision and then
+translated in float64 to preserve the stored position. Their position and
+normal must contain three finite values, and the normal must be nonzero.
 
 Points export rejects VTK cell arrays, including data on vertex or polyvertex
 cells: Points has no cell topology with which to preserve those observations.

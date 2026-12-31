@@ -58,6 +58,8 @@ Curve tests also cover repeated persisted round trips, saved VTK provenance,
 and source-authored or edited `Line Index` arrays.
 Points tests reject vertex-cell and polyvertex-cell data before export while
 checking that explicit point-data conversion remains readable.
+Slicer tests cover large-coordinate positions across direct, full, selective
+and VTP-persisted reads, as well as invalid or extreme normals.
 Grid tests cover ambiguous Grid2D vertex channels and require the dedicated
 BlockModel array writer to preserve cell ordering, including reversed axes and
 mismatched geometry on existing models.
