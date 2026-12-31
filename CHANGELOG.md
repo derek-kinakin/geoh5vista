@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use consistent StructuredGrid rounding tolerances when creating a
+  BlockModel and transferring its arrays.
 - Reject ambiguous Grid2D vertex channels on import and point arrays in
   low-level Grid2D writes.
 - Reject BlockModel use of the generic array writer, which does not reorder

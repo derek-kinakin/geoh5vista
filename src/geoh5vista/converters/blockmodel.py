@@ -11,6 +11,7 @@ from geoh5py.workspace.workspace import Workspace
 
 from .arrays import (
     DEFAULT_COMPRESSION,
+    _blockmodel_geometry_tolerance,
     _referenced_grid_metadata,
     _validate_export_arrays,
     add_data_to_vtk_grid,
@@ -303,7 +304,7 @@ def _structured_geom_to_blockmodel_args(vtk: pyvista.StructuredGrid) -> dict:
     coordinate_scale = max(1.0, float(np.max(np.abs(points))))
     local_scale = max(1.0, float(np.max(np.abs(local))))
     # Account for coordinate rounding without scaling geometric error by the origin.
-    tolerance = max(4 * np.spacing(coordinate_scale), 1e-10 * local_scale)
+    tolerance = _blockmodel_geometry_tolerance(coordinate_scale, local_scale)
     if not np.allclose(local, expected, rtol=0, atol=tolerance):
         raise ValueError(
             "BlockModel conversion requires a rectilinear StructuredGrid with "
@@ -470,6 +471,7 @@ def vtk_to_blockmodel(
     )
     blockmodel = add_grid_data_to_geoh5(
         blockmodel, vtk, compression=compression, _referenced=referenced,
+        _validated_geometry=True,
     )
     blockmodel = restore_entity_metadata(
         blockmodel, vtk, name=blockmodel.name if name is not None else None,

@@ -188,7 +188,10 @@ coordinates. Points must form an orthogonal rectilinear lattice with horizontal
 U/V axes and a vertical Z axis; tilted, sheared, warped, or degenerate grids are
 rejected. The validation tolerance accounts for coordinate rounding and local
 grid size rather than scaling geometric error with the coordinate origin. The
-first grid node becomes the model origin.
+first grid node becomes the model origin. Coordinates within the tolerance are
+represented by the inferred lattice, so small deviations may be normalized.
+Array transfer into a newly inferred model accepts that same rounding; adding
+arrays to an existing model requires a closer geometric match.
 
 An explicit `entity_name` passed to `write_geoh5`, or `name` passed to an
 entity exporter, takes precedence over a name in imported display metadata.

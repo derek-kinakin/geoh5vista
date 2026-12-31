@@ -975,8 +975,13 @@ def _validate_existing_output_names(
             raise ValueError(f"Output name {name!r} already exists.")
 
 
+def _blockmodel_geometry_tolerance(coordinate_scale: float, local_scale: float) -> float:
+    """Allow coordinate rounding and small relative lattice errors."""
+    return max(4 * np.spacing(coordinate_scale), 1e-10 * local_scale)
+
+
 def _blockmodel_axis_flips(
-    output: BlockModel, data: pyvista.DataSet,
+    output: BlockModel, data: pyvista.DataSet, *, validated_geometry: bool = False,
 ) -> tuple[bool, bool, bool]:
     """Validate matching grid geometry and find reversed native index axes."""
     if not isinstance(data, (pyvista.ImageData, pyvista.StructuredGrid)):
@@ -1039,6 +1044,12 @@ def _blockmodel_axis_flips(
             if not np.allclose(actual, expected(ids), rtol=0, atol=tolerance):
                 raise ValueError("BlockModel and VTK grid geometry do not match.")
     else:
+        if validated_geometry:
+            # A local U/V tolerance can expand by sqrt(2) after horizontal rotation.
+            tolerance = max(
+                tolerance,
+                np.sqrt(2.0) * _blockmodel_geometry_tolerance(coordinate_scale + scale, scale),
+            )
         points = np.asarray(data.points)
         for start in range(0, len(points), _FLOAT_VALIDATION_CHUNK):
             stop = min(start + _FLOAT_VALIDATION_CHUNK, len(points))
@@ -1052,7 +1063,7 @@ def _blockmodel_axis_flips(
 
 def add_grid_data_to_geoh5(
     output: BlockModel, data: pyvista.DataSet, *, compression: int = DEFAULT_COMPRESSION,
-    _referenced: dict | None = None,
+    _referenced: dict | None = None, _validated_geometry: bool = False,
 ) -> BlockModel:
     """Add data from a VTK object to a geoh5py entity.
 
@@ -1084,7 +1095,7 @@ def add_grid_data_to_geoh5(
             "BlockModel cannot store point data; convert point arrays to cell data before export."
         )
     n_u, n_v, n_z = output.shape
-    flipped = _blockmodel_axis_flips(output, data)
+    flipped = _blockmodel_axis_flips(output, data, validated_geometry=_validated_geometry)
     reversed_axes = tuple(axis for axis, reverse in enumerate(flipped) if reverse)
     if _referenced is None:
         referenced = _referenced_grid_metadata(data)

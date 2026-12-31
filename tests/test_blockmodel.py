@@ -147,7 +147,9 @@ def test_existing_uniform_blockmodel_preserves_reversed_image_arrays(tmp_path):
     np.testing.assert_array_equal(restored.cell_data["values"], expected)
 
 
-@pytest.mark.parametrize("kind", ["dimensions", "shift", "interior", "nonuniform_image"])
+@pytest.mark.parametrize(
+    "kind", ["dimensions", "shift", "interior", "roundoff", "nonuniform_image"],
+)
 def test_existing_blockmodel_rejects_mismatched_geometry_before_writing(
     tmp_path, monkeypatch, kind,
 ):
@@ -166,6 +168,8 @@ def test_existing_blockmodel_rejects_mismatched_geometry_before_writing(
         elif kind == "interior":
             monkeypatch.setattr("geoh5vista.converters.arrays._FLOAT_VALIDATION_CHUNK", 5)
             mesh.points[16] += np.array([0.1, 0., 0.])
+        elif kind == "roundoff":
+            mesh.points[16] += np.array([1e-10, 0., 0.])
         else:
             mesh = pyvista.ImageData(dimensions=(3, 4, 3), spacing=(1.5, 1., 1.))
         mesh.cell_data["new"] = np.arange(mesh.n_cells)
@@ -487,7 +491,8 @@ def test_structured_grid_export_rejects_non_block_geometry(
         assert ws.get_entity("unsupported") == [None]
 
 
-def test_structured_grid_export_rejects_small_warp_at_utm_coordinates(tmp_path: Path):
+@pytest.mark.parametrize("converter", [vtk_geom_to_blockmodel, vtk_to_blockmodel])
+def test_structured_grid_export_rejects_small_warp_at_utm_coordinates(tmp_path: Path, converter):
     grid = pyvista.RectilinearGrid(
         650000.0 + np.arange(3.0),
         5500000.0 + np.arange(3.0),
@@ -496,8 +501,44 @@ def test_structured_grid_export_rejects_small_warp_at_utm_coordinates(tmp_path: 
     grid.points[13, 2] += 0.0001
     with Workspace.create(tmp_path / "warped.geoh5") as ws:
         with pytest.raises(ValueError, match="rectilinear"):
-            vtk_geom_to_blockmodel(grid, ws, "warped")
+            converter(grid, ws, "warped")
         assert ws.get_entity("warped") == [None]
+
+
+@pytest.mark.parametrize("rotation", [0.0, 45.0])
+def test_structured_grid_export_accepts_geometry_within_rounding_tolerance(
+    tmp_path: Path, rotation: float,
+):
+    grid = pyvista.ImageData(dimensions=(3, 3, 3)).cast_to_structured_grid()
+    grid = grid.rotate_z(rotation, inplace=False)
+    angle = np.deg2rad(rotation)
+    grid.points[13] += 1.5e-10 * np.array(
+        [np.cos(angle) - np.sin(angle), np.sin(angle) + np.cos(angle), 0.0],
+    )
+    grid.cell_data["values"] = np.arange(grid.n_cells)
+    path = tmp_path / "rounded.geoh5"
+
+    with Workspace.create(path) as ws:
+        vtk_to_blockmodel(grid, ws, "rounded")
+
+    restored = read_geoh5(path)["rounded"]
+    np.testing.assert_allclose(restored.points, grid.points, rtol=0, atol=3e-10)
+    np.testing.assert_array_equal(restored.cell_data["values"], grid.cell_data["values"])
+
+
+def test_structured_grid_export_keeps_thin_axis_alignment_unambiguous(tmp_path: Path):
+    grid = pyvista.RectilinearGrid(
+        np.array([0., 1.2]), np.array([0., 1e10]), np.array([0., 2.]),
+    ).cast_to_structured_grid()
+    grid.cell_data["values"] = np.array([7])
+    path = tmp_path / "thin.geoh5"
+
+    with Workspace.create(path) as ws:
+        vtk_to_blockmodel(grid, ws, "thin")
+
+    restored = read_geoh5(path)["thin"]
+    np.testing.assert_allclose(restored.points, grid.points, rtol=0, atol=1e-12)
+    np.testing.assert_array_equal(restored.cell_data["values"], [7])
 
 
 @pytest.mark.parametrize("rotation", [0.0, 30.0])
