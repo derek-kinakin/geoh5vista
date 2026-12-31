@@ -710,6 +710,22 @@ def test_referenced_blockmodel_roundtrip(tmp_path, variable, labels):
         assert "rock_names" not in result.get_data_list()
 
 
+def test_native_text_blockmodel_cell_data_is_still_imported(tmp_path):
+    path = tmp_path / "source.geoh5"
+    values = np.resize(np.array(["A", "B", "C"]), N_CELLS)
+    with Workspace.create(path) as ws:
+        model = BlockModel.create(
+            ws, name="model", u_cell_delimiters=U_DELIMITERS,
+            v_cell_delimiters=V_DELIMITERS, z_cell_delimiters=Z_DELIMITERS,
+        )
+        model.add_data({"labels": {"type": "TEXT", "association": "CELL", "values": values}})
+        uid = model.uid
+    expected = values.reshape((len(V_DELIMITERS) - 1, len(U_DELIMITERS) - 1, -1))
+    expected = expected.transpose(1, 0, 2).flatten(order="F")
+    for mesh in (read_geoh5(path)[0], read_geoh5_entities(path, uid)[0]):
+        np.testing.assert_array_equal(mesh.cell_data["labels"], expected)
+
+
 def test_referenced_blockmodel_edits_and_metadata_validation(tmp_path):
     path = tmp_path / "source.geoh5"
     with Workspace.create(path) as ws:

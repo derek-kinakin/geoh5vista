@@ -77,6 +77,153 @@ def _roundtrip_mesh(kind: str) -> pyvista.DataSet:
 @pytest.mark.parametrize(
     "kind", ["points", "curve", "surface", "grid2d", "blockmodel", "structured"]
 )
+def test_object_associated_arrays_persist_across_all_read_paths(tmp_path: Path, kind: str):
+    source = tmp_path / "source.geoh5"
+    write_geoh5(_roundtrip_mesh(kind), source, entity_name="model")
+    values = {
+        "float": ("FLOAT", np.array([42.25, 3.5])),
+        "int": ("INTEGER", np.array([-3, 5], dtype=np.int32)),
+        "flag": ("BOOLEAN", np.array([True, False])),
+        "colour": ("COLOUR", np.array([[1, 2, 3, 4], [5, 6, 7, 8]], dtype=np.uint8)),
+        "category": ("REFERENCED", np.array([1, 2], dtype=np.uint32)),
+    }
+    with Workspace(source) as ws:
+        obj = ws.get_entity("model")[0]
+        for name, (primitive, array) in values.items():
+            attributes = {"type": primitive, "association": "OBJECT", "values": array}
+            if primitive == "REFERENCED":
+                attributes["value_map"] = {0: "Unknown", 1: "A", 2: "B", 3: "Unused"}
+            obj.add_data({name: attributes})
+        uid = obj.uid
+    with Workspace(source, mode="r") as ws:
+        direct = geoh5wrap(ws.get_entity(uid)[0])
+    meshes = [direct, read_geoh5(source)["model"], read_geoh5_entities(source, uid)[0]]
+    for mesh in meshes:
+        for name, (primitive, array) in values.items():
+            assert name in mesh.field_data
+            assert name not in mesh.point_data and name not in mesh.cell_data
+            np.testing.assert_array_equal(mesh.field_data[name], array)
+            entry = mesh.user_dict["geoh5"]["object_arrays"][name]
+            assert entry["association"] == "OBJECT"
+            assert entry["primitive_type"] == primitive
+
+    mesh = meshes[-1]
+    original = mesh.copy(deep=True)
+    target = tmp_path / "target.geoh5"
+    write_geoh5(mesh, target, entity_name="copy")
+    _assert_mesh_unchanged(mesh, original)
+    with Workspace(target, mode="r") as ws:
+        obj = ws.get_entity("copy")[0]
+        for name, (primitive, array) in values.items():
+            data = obj.get_data(name)[0]
+            assert data.association.name == "OBJECT"
+            assert data.entity_type.primitive_type.name == primitive
+            actual = data.values
+            if primitive == "COLOUR":
+                actual = np.column_stack([actual[band] for band in ("r", "g", "b", "a")])
+            np.testing.assert_array_equal(actual, array)
+            if primitive == "REFERENCED":
+                assert data.value_map.map.tolist() == [
+                    (0, "Unknown"), (1, "A"), (2, "B"), (3, "Unused")
+                ]
+    vtk_mesh = mesh.cast_to_polydata() if isinstance(mesh, pyvista.PointSet) else mesh
+    extension = (
+        ".vtp" if isinstance(vtk_mesh, pyvista.PolyData)
+        else ".vti" if isinstance(vtk_mesh, pyvista.ImageData) else ".vts"
+    )
+    vtk_path = tmp_path / f"model{extension}"
+    vtk_mesh.save(vtk_path)
+    persisted = pyvista.read(vtk_path)
+    vtk_target = tmp_path / "vtk_copy.geoh5"
+    write_geoh5(persisted, vtk_target, entity_name="vtk copy")
+    with Workspace(vtk_target, mode="r") as ws:
+        obj = ws.get_entity("vtk copy")[0]
+        for name, (primitive, array) in values.items():
+            data = obj.get_data(name)[0]
+            assert data.association.name == "OBJECT"
+            assert data.entity_type.primitive_type.name == primitive
+            actual = data.values
+            if primitive == "COLOUR":
+                actual = np.column_stack([actual[band] for band in ("r", "g", "b", "a")])
+            np.testing.assert_array_equal(actual, array)
+
+
+def test_single_point_object_array_is_not_vertex_data(tmp_path: Path):
+    path = tmp_path / "single.geoh5"
+    with Workspace.create(path) as ws:
+        obj = Points.create(ws, name="model", vertices=np.zeros((1, 3)))
+        obj.add_data({"value": {"association": "OBJECT", "values": np.array([42.])}})
+    mesh = read_geoh5(path)["model"]
+    assert "value" in mesh.field_data and "value" not in mesh.point_data
+    output = tmp_path / "copy.geoh5"
+    write_geoh5(mesh, output, entity_name="copy")
+    with Workspace(output, mode="r") as ws:
+        assert ws.get_entity("copy")[0].get_data("value")[0].association.name == "OBJECT"
+
+
+def test_object_array_name_collision_and_unmarked_field_data(tmp_path: Path):
+    source = tmp_path / "source.geoh5"
+    with Workspace.create(source) as ws:
+        obj = Points.create(ws, name="model", vertices=np.zeros((3, 3)))
+        obj.add_data({"value": {"association": "OBJECT", "values": np.array([42.])}})
+    mesh = read_geoh5(source)["model"]
+    mesh.point_data["value"] = [1., 2., 3.]
+    mesh.field_data["unmarked"] = [7., 8.]
+    original = mesh.copy(deep=True)
+    target = tmp_path / "target.geoh5"
+    write_geoh5(mesh, target, entity_name="copy")
+    _assert_mesh_unchanged(mesh, original)
+    with Workspace(target, mode="r") as ws:
+        obj = ws.get_entity("copy")[0]
+        assert obj.get_data("value")[0].association.name == "VERTEX"
+        assert obj.get_data("value(1)")[0].association.name == "OBJECT"
+        np.testing.assert_array_equal(obj.get_data("value(1)")[0].values, [42.])
+        assert not obj.get_data("unmarked")
+
+
+@pytest.mark.parametrize("kind", ["mixed", "polyline"])
+def test_object_arrays_survive_internal_vtk_filtering(tmp_path: Path, kind: str):
+    points = np.array([[0., 0., 0.], [1., 0., 0.], [2., 0., 0.]])
+    mesh = pyvista.PolyData(points, lines=[3, 0, 1, 2])
+    if kind == "mixed":
+        mesh.verts = [1, 0]
+    mesh.field_data["value"] = [42.]
+    mesh.user_dict["geoh5"] = {"schema_version": 1, "object_arrays": {"value": {
+        "name": "value", "association": "OBJECT", "primitive_type": "FLOAT",
+    }}}
+    original = mesh.copy(deep=True)
+    target = tmp_path / "target.geoh5"
+    write_geoh5(mesh, target, entity_name="copy")
+    _assert_mesh_unchanged(mesh, original)
+    with Workspace(target, mode="r") as ws:
+        data = ws.get_entity("copy")[0].get_data("value")[0]
+        assert data.association.name == "OBJECT"
+        np.testing.assert_array_equal(data.values, [42.])
+
+
+@pytest.mark.parametrize("invalid", ["missing", "complex", "overflow"])
+def test_invalid_object_array_is_rejected_before_entity_creation(tmp_path: Path, invalid: str):
+    source = tmp_path / "source.geoh5"
+    with Workspace.create(source) as ws:
+        obj = Points.create(ws, name="model", vertices=np.zeros((1, 3)))
+        obj.add_data({"value": {"association": "OBJECT", "values": np.array([42.])}})
+    mesh = read_geoh5(source)["model"]
+    if invalid == "missing":
+        del mesh.field_data["value"]
+    elif invalid == "complex":
+        mesh.field_data["value"] = np.array([1 + 2j])
+    else:
+        mesh.field_data["value"] = np.array([1e300])
+    target = tmp_path / "target.geoh5"
+    with pytest.raises(ValueError, match="value"):
+        write_geoh5(mesh, target, entity_name="copy")
+    with Workspace(target, mode="r") as ws:
+        assert ws.get_entity("copy") == [None]
+
+
+@pytest.mark.parametrize(
+    "kind", ["points", "curve", "surface", "grid2d", "blockmodel", "structured"]
+)
 def test_public_persisted_roundtrips_with_explicit_name(tmp_path: Path, kind):
     mesh = _roundtrip_mesh(kind)
     if kind in ("points", "curve", "surface"):

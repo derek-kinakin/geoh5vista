@@ -13,7 +13,12 @@ from geoh5py.objects.object_base import ObjectBase
 from geoh5py.workspace.workspace import Workspace
 
 from ..io._visibility import entity_visibility, visibility_cache
-from .arrays import DEFAULT_COMPRESSION, _validate_complex_arrays
+from .arrays import (
+    DEFAULT_COMPRESSION,
+    _object_metadata,
+    _validate_complex_arrays,
+    _validate_object_arrays_preserved,
+)
 from .blockmodel import vtk_to_blockmodel
 from .curve import vtk_to_curve
 from .drillholes import drillhole_to_vtk, drillholes_to_vtk
@@ -153,11 +158,13 @@ def vtkwrap(
     ):
         raise ValueError("Drillhole composite export is not supported.")
     _validate_complex_arrays(data)
+    _object_metadata(data)
     if isinstance(data, pyvista.PointSet):
         key = "PointSet"
     else:
         cell_type = data.get_cell(0).type
         if len(data.distinct_cell_types) > 1:
+            original = data
             # extract_cells_by_type rounds PolyData points to float32.
             is_polydata = isinstance(data, pyvista.PolyData)
             grid = data.cast_to_unstructured_grid()
@@ -168,6 +175,7 @@ def vtkwrap(
                 data = data.extract_surface(
                     pass_pointid=False, pass_cellid=False, algorithm="dataset_surface",
                 )
+            _validate_object_arrays_preserved(original, data)
         key = f"{data.__class__.__name__}_{cell_type.name}"
     try:
         converter = VTKWRAPPERS[key]

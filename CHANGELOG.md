@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve numeric, Boolean, colour and referenced object-associated channels
+  as field arrays with provenance on Points, Curve, Surface, Grid2D and
+  BlockModel round trips.
 - Reject complex observation arrays on export instead of discarding their
   imaginary components.
 - Avoid adding empty PyVista metadata to leaf datasets when saving drillhole VTM

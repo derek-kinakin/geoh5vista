@@ -115,8 +115,9 @@ def add_data_to_vtk(
 ) -> pyvista.DataSet:
     """Transfer data from a geoh5py entity to a VTK object.
 
-    Data is added as point or cell arrays. Boolean channels are imported as
-    boolean arrays. Referenced codes and their value maps are retained;
+    Vertex and cell data is added as point or cell arrays. Object data is
+    represented by field arrays and provenance. Boolean channels are imported
+    as boolean arrays. Referenced codes and their value maps are retained;
     companion text arrays are optional. Native colour channels are imported
     as four-component unsigned 8-bit RGBA arrays. Uncached float64 channels
     retain their stored precision; an existing geoh5py cache takes precedence.
@@ -144,18 +145,26 @@ def add_data_to_vtk(
         key=lambda child: (child.name, str(child.uid)),
     )
     reserved = {data.name for data in fields}
-    used = set(output.point_data.keys()) | set(output.cell_data.keys())
+    used = (
+        set(output.point_data.keys()) | set(output.cell_data.keys())
+        | set(output.field_data.keys()) | {"_PYVISTA_USER_DICT"}
+    )
     provenance = {}
+    object_provenance = {}
     for data in fields:
         values = _data_values(data) if isinstance(data, FloatData) else data.values
         if values is None:
             continue
         association = data.association.name
-        if association not in ("VERTEX", "CELL"):
-            if isinstance(data, ReferencedData) and not isinstance(data, BooleanData):
-                raise ValueError(f"Referenced array {data.name!r} has unsupported association.")
-            output[data.name] = _colour_to_array(values) if isinstance(data, Colour) else values
+        if association == "OBJECT":
+            name = data.name
+            if name in used:
+                name = _unique_name(used | reserved, name, str(data.uid))
+            used.add(name)
+            _add_object_to_vtk(output, data, name, values, object_provenance)
             continue
+        if association not in ("VERTEX", "CELL"):
+            raise ValueError(f"Array {data.name!r} has unsupported association {association!r}.")
         arrays = output.point_data if association == "VERTEX" else output.cell_data
         name = data.name
         if name in used:
@@ -179,9 +188,12 @@ def add_data_to_vtk(
         else:
             arrays[name] = values
 
-    if provenance:
+    if provenance or object_provenance:
         metadata = output.user_dict.get("geoh5", {})
-        metadata["arrays"] = provenance
+        if provenance:
+            metadata["arrays"] = provenance
+        if object_provenance:
+            metadata["object_arrays"] = object_provenance
         output.user_dict["geoh5"] = metadata
 
     return output
@@ -207,6 +219,23 @@ def _referenced_entry(data: ReferencedData, association: str) -> dict:
         "vtk_association": association, "primitive_type": data.entity_type.primitive_type.name,
         "value_map": mapping,
     }
+
+
+def _add_object_to_vtk(
+    output: pyvista.DataSet, data: Data, name: str, values: np.ndarray, provenance: dict,
+) -> None:
+    entry = {
+        "uid": str(data.uid), "name": data.name, "association": "OBJECT",
+        "primitive_type": data.entity_type.primitive_type.name,
+    }
+    if isinstance(data, Colour):
+        values = _colour_to_array(values)
+    elif isinstance(data, BooleanData):
+        values = np.asarray(values, dtype=bool)
+    elif isinstance(data, ReferencedData):
+        entry["value_map"] = _referenced_entry(data, "field")["value_map"]
+    output.field_data[name] = values
+    provenance[name] = entry
 
 
 def add_drillhole_interval_data_to_vtk(
@@ -280,18 +309,33 @@ def add_data_to_vtk_grid(
 
     """
 
-    fields = entity.get_data_list()
-
+    fields = sorted(
+        (child for child in entity.children
+         if isinstance(child, Data)
+         and (child.name not in _DATASKIP or child.association.name in ("VERTEX", "CELL"))),
+        key=lambda child: (child.name, str(child.uid)),
+    )
+    reserved = {data.name for data in fields}
+    used = set(output.cell_data.keys()) | set(output.field_data.keys()) | {"_PYVISTA_USER_DICT"}
     provenance = {}
-    for f in fields:
-        data_obj_list = entity.get_data(f)
-        if not data_obj_list:
-            continue
-        data = data_obj_list[0]
-        if f in _DATASKIP and data.association.name not in ("VERTEX", "CELL"):
+    object_provenance = {}
+    for data in fields:
+        association = data.association.name
+        if association == "OBJECT" and not isinstance(data, (Colour, FloatData, IntegerData)):
             continue
         values = _data_values(data)
-        if values is None or entity.shape is None:
+        if values is None:
+            continue
+        f = data.name
+        if f in used:
+            f = _unique_name(used | reserved, f, str(data.uid))
+        used.add(f)
+        if association == "OBJECT":
+            _add_object_to_vtk(output, data, f, values, object_provenance)
+            continue
+        if association != "CELL":
+            raise ValueError(f"Array {data.name!r} has unsupported association {association!r}.")
+        if entity.shape is None:
             continue
         n_u, n_v, n_z = entity.shape
 
@@ -314,17 +358,21 @@ def add_data_to_vtk_grid(
             entry = _referenced_entry(data, "cell")
             if referenced_labels:
                 label_name = f"{f}_names"
-                if label_name in fields or label_name in output.cell_data:
+                if label_name in used or label_name in reserved:
                     raise ValueError(f"Generated label array {label_name!r} collides with data.")
                 output.cell_data[label_name] = _referenced_labels(values_vtk, entry["value_map"])
                 entry["labels_array"] = label_name
+                used.add(label_name)
             provenance[f] = entry
         else:
             output.cell_data[f] = values_vtk
 
-    if provenance:
+    if provenance or object_provenance:
         metadata = output.user_dict.get("geoh5", {})
-        metadata["arrays"] = provenance
+        if provenance:
+            metadata["arrays"] = provenance
+        if object_provenance:
+            metadata["object_arrays"] = object_provenance
         output.user_dict["geoh5"] = metadata
     return output
 
@@ -370,17 +418,7 @@ def _referenced_metadata(data: pyvista.DataSet, *, cell_only: bool = False) -> d
             raise TypeError(f"Invalid source name for referenced array {name!r}.")
         arrays = data.point_data if association == "point" else data.cell_data
         value_map = entry.get("value_map")
-        if not isinstance(value_map, dict) or not value_map:
-            raise ValueError(f"Referenced array {name!r} requires a nonempty value map.")
-        for key, label in value_map.items():
-            if (
-                not isinstance(key, str) or not key.isascii() or not key.isdecimal()
-                or str(int(key)) != key or int(key) > 2**32 - 1
-                or not isinstance(label, str)
-            ):
-                raise ValueError(f"Invalid value map for referenced array {name!r}.")
-        if len({label.lower() for label in value_map.values()}) != len(value_map):
-            raise ValueError(f"Referenced array {name!r} has non-unique map labels.")
+        _validate_value_map(name, value_map)
         if name not in arrays:
             raise ValueError(f"Referenced {association} array {name!r} is missing.")
         values = np.asarray(arrays[name])
@@ -403,6 +441,82 @@ def _referenced_metadata(data: pyvista.DataSet, *, cell_only: bool = False) -> d
             ):
                 raise ValueError(f"Referenced labels for {name!r} conflict with the codes.")
     return entries
+
+
+def _validate_value_map(name: str, value_map: object) -> None:
+    if not isinstance(value_map, dict) or not value_map:
+        raise ValueError(f"Referenced array {name!r} requires a nonempty value map.")
+    for key, label in value_map.items():
+        if (
+            not isinstance(key, str) or not key.isascii() or not key.isdecimal()
+            or str(int(key)) != key or int(key) > 2**32 - 1
+            or not isinstance(label, str)
+        ):
+            raise ValueError(f"Invalid value map for referenced array {name!r}.")
+    if len({label.lower() for label in value_map.values()}) != len(value_map):
+        raise ValueError(f"Referenced array {name!r} has non-unique map labels.")
+
+
+def _object_metadata(data: pyvista.DataSet) -> dict:
+    metadata = _read_user_dict(data).get("geoh5")
+    if metadata is None:
+        return {}
+    if not isinstance(metadata, dict):
+        raise TypeError("geoh5 metadata must be a dictionary.")
+    entries = metadata.get("object_arrays", {})
+    if not isinstance(entries, dict):
+        raise TypeError("geoh5.object_arrays must be a dictionary.")
+    for name, entry in entries.items():
+        if not isinstance(name, str) or not isinstance(entry, dict):
+            raise TypeError("geoh5.object_arrays entries must be named dictionaries.")
+        kind = entry.get("primitive_type")
+        if (
+            not isinstance(entry.get("name"), str)
+            or entry.get("association") != "OBJECT"
+            or kind not in ("FLOAT", "INTEGER", "BOOLEAN", "COLOUR", "REFERENCED")
+        ):
+            raise ValueError(f"Invalid object-array metadata for {name!r}.")
+        if name not in data.field_data:
+            raise ValueError(f"Object field array {name!r} is missing.")
+        values = np.asarray(data.field_data[name])
+        if np.iscomplexobj(values):
+            raise ValueError(f"Object field array {name!r} contains complex values.")
+        if kind == "COLOUR":
+            valid = values.ndim == 2 and values.shape[1] == 4 and values.dtype == np.uint8
+        elif kind == "FLOAT":
+            valid = values.ndim == 1 and values.dtype.kind == "f"
+            _validate_float_values(name, values)
+        elif kind == "INTEGER":
+            valid = values.ndim == 1 and values.dtype.kind in "iu"
+            _validate_integer_values(name, values)
+        elif kind == "BOOLEAN":
+            valid = (
+                values.ndim == 1 and values.dtype.kind in "biu"
+                and np.all((values == 0) | (values == 1))
+            )
+        else:
+            valid = (
+                values.ndim == 1 and values.dtype.kind in "iu"
+                and not np.any(values < 0) and not np.any(values > 2**32 - 1)
+            )
+            _validate_value_map(name, entry.get("value_map"))
+        if not valid:
+            raise ValueError(f"Object field array {name!r} does not match {kind} metadata.")
+    return entries
+
+
+def _validate_object_arrays_preserved(source: pyvista.DataSet, result: pyvista.DataSet) -> None:
+    entries = _object_metadata(source)
+    if not entries:
+        return
+    if _object_metadata(result) != entries:
+        raise ValueError("Object-array metadata was lost during VTK conversion.")
+    for name in entries:
+        if not np.array_equal(
+            np.asarray(source.field_data[name]), np.asarray(result.field_data[name]),
+            equal_nan=True,
+        ):
+            raise ValueError(f"Object field array {name!r} changed during VTK conversion.")
 
 
 def _referenced_grid_metadata(data: pyvista.DataSet) -> dict:
@@ -606,6 +720,7 @@ def _validate_export_arrays(
     data: pyvista.DataSet, referenced: dict, *, cell_only: bool = False,
 ) -> None:
     _validate_complex_arrays(data, cell_only=cell_only)
+    _object_metadata(data)
     associations = (("cell", data.cell_data),)
     if not cell_only:
         associations = (("point", data.point_data), *associations)
@@ -675,7 +790,7 @@ def add_data_to_geoh5(
     """Add data from a VTK object to a geoh5py entity.
 
     Modifies the geoh5py entity in place by adding point and cell data
-    arrays from the VTK object. Multi-component arrays (e.g. ``Normals``)
+    arrays and provenance-marked object field arrays. Multi-component arrays (e.g. ``Normals``)
     are split into one geoh5 data entry per component, and unsigned 8-bit
     RGB/RGBA arrays are written as geoh5 colour data.
 
@@ -726,7 +841,21 @@ def add_data_to_geoh5(
                 continue
             _add_array_to_geoh5(output, name, arrays[name], association, compression)
 
+    _add_object_to_geoh5(output, data, compression)
     return output
+
+
+def _add_object_to_geoh5(output: ObjectBase, data: pyvista.DataSet, compression: int) -> None:
+    for name, entry in _object_metadata(data).items():
+        values = np.asarray(data.field_data[name])
+        if entry["primitive_type"] == "BOOLEAN":
+            values = values.astype(bool)
+        attributes = {
+            "type": entry["primitive_type"], "association": "OBJECT", "values": values,
+        }
+        if entry["primitive_type"] == "REFERENCED":
+            attributes["value_map"] = {int(k): v for k, v in entry["value_map"].items()}
+        output.add_data({entry["name"]: attributes}, compression=compression)
 
 
 def _ordinary_referenced_metadata(data: pyvista.DataSet, *, surface: bool = False) -> dict:
@@ -761,6 +890,8 @@ def _output_array_names(
                 output_names = [component for component, _ in _split_components(name, values)]
             for output_name in output_names:
                 yield output_name, is_ref, association
+    for entry in _object_metadata(data).values():
+        yield entry["name"], entry["primitive_type"] == "REFERENCED", "object"
 
 
 def _validate_output_names(
@@ -869,4 +1000,5 @@ def add_grid_data_to_geoh5(
             values_geoh5 = values_vtk.transpose(1, 0, 2).flatten(order="C")
             _add_array_to_geoh5(output, component_name, values_geoh5, "CELL", compression)
 
+    _add_object_to_geoh5(output, data, compression)
     return output

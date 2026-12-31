@@ -197,15 +197,26 @@ not recombined on import.
 Native Boolean channels on ordinary objects now import as Boolean point or
 cell arrays, without a redundant `<name>_names` label array. Boolean VTK arrays
 are exported as integer channels containing 0 and 1, not native BooleanData,
-so native Boolean type is not preserved on export.
+so native Boolean type is not preserved for point or cell arrays.
 Vertex and cell observations are not omitted merely because their names match
 bookkeeping fields such as `Azimuth` or `Dip`. Object-associated channels with
 bookkeeping names remain excluded. Native text channels on ordinary objects
 are not supported for round trips.
 
+On Points, Curve, Surface, Grid2D and BlockModel objects, numeric, Boolean,
+colour and referenced `OBJECT` channels are field arrays, regardless of their
+length. Their names, primitive types and
+referenced value maps are recorded in `user_dict["geoh5"]["object_arrays"]`;
+export restores the object association and primitive type. Other field arrays
+are not exported as observations. Missing or invalid marked arrays are rejected
+on export. VTK XML persistence retains the arrays and metadata; external filters
+may discard field data or metadata, so check both before exporting filtered data.
+If both are discarded, the original channels cannot be recovered.
+
 Complex point and cell arrays are rejected on export: geoh5py's float
 conversion would discard their imaginary components. Split them explicitly
 into real and imaginary arrays before writing if both components are needed.
+Complex values in marked object field arrays are also rejected.
 
 Ordinary integer arrays must fit the signed 32-bit range; wider signed or
 unsigned inputs outside that range raise `ValueError` rather than wrapping.
