@@ -10,6 +10,7 @@ from .arrays import (
     DEFAULT_COMPRESSION,
     _ordinary_referenced_metadata,
     _validate_export_arrays,
+    _validate_points_cell_data,
     add_data_to_geoh5,
     add_data_to_vtk,
 )
@@ -121,7 +122,13 @@ def vtk_to_points(
     geoh5py.objects.points.Points
         The newly created points.
 
+    Raises
+    ------
+    ValueError
+        If the dataset contains cell data, which Points cannot preserve.
+
     """
+    _validate_points_cell_data(vtk)
     referenced = _ordinary_referenced_metadata(vtk)
     _validate_export_arrays(vtk, referenced)
     points = vtk_geom_to_points(

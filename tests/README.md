@@ -52,8 +52,12 @@ selected failure paths.
 Surface export tests reject unreadable geometry while retaining
 degenerate cells in otherwise valid persisted meshes. Observation names shared
 with bookkeeping fields are checked across full and selective reads and export.
+Numeric, Boolean, colour and referenced object-associated channels are checked
+through direct, full and selective reads, geoh5 export, and VTK XML persistence.
 Curve tests also cover repeated persisted round trips, saved VTK provenance,
 and source-authored or edited `Line Index` arrays.
+Points tests reject vertex-cell and polyvertex-cell data before export while
+checking that explicit point-data conversion remains readable.
 Drillhole tests cover float64 sampling coordinates and observations in legacy
 and concatenated layouts, cached edits, selective siblings, channel padding,
 and VTM persistence without mutating metadata-free input leaves.

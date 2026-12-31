@@ -8,10 +8,13 @@ import pyvista
 from geoh5py.objects.points import Points
 from geoh5py.workspace import Workspace
 
+from geoh5vista import read_geoh5, read_geoh5_entities, write_geoh5
+from geoh5vista.converters.arrays import add_data_to_geoh5
 from geoh5vista.converters.points import (
     points_geom_to_vtk,
     points_to_vtk,
     vtk_geom_to_points,
+    vtk_to_points,
 )
 
 # ---------------------------------------------------------------------------
@@ -145,8 +148,6 @@ def test_round_trip_geometry(tmp_path: Path):
 
 
 def test_vtk_to_points_writes_uint8_rgb_as_colour_and_splits_vectors(tmp_path: Path):
-    from geoh5vista.converters.points import vtk_to_points
-
     mesh = pyvista.PolyData(VERTICES)
     rgb = np.array([[255, 0, 0], [0, 255, 0], [0, 0, 255], [10, 20, 30]], dtype=np.uint8)
     normals = np.eye(4, 3)
@@ -160,3 +161,73 @@ def test_vtk_to_points_writes_uint8_rgb_as_colour_and_splits_vectors(tmp_path: P
         assert not result.get_data("Normals")
         for i, axis in enumerate("xyz"):
             np.testing.assert_allclose(result.get_data(f"Normals_{axis}")[0].values, normals[:, i])
+
+
+@pytest.mark.parametrize("topology", ["vertices", "polyvertex", "mixed"])
+def test_points_export_rejects_vertex_cell_data_without_mutation(tmp_path: Path, topology: str):
+    if topology == "polyvertex":
+        mesh = pyvista.PolyData(VERTICES.copy(), verts=[4, 0, 1, 2, 3])
+    else:
+        mesh = pyvista.PolyData(VERTICES.copy())
+        if topology == "mixed":
+            mesh.lines = [2, 0, 1]
+    mesh.point_data["point_values"] = np.arange(mesh.n_points)
+    mesh.cell_data["cell_values"] = np.arange(mesh.n_cells) + 10
+    before = mesh.copy(deep=True)
+    target = tmp_path / "target.geoh5"
+
+    with pytest.raises(ValueError, match="Points cannot preserve cell data"):
+        write_geoh5(mesh, target, entity_name="invalid")
+
+    with Workspace(target, mode="r") as ws:
+        assert ws.get_entity("invalid") == [None]
+    np.testing.assert_array_equal(mesh.points, before.points)
+    np.testing.assert_array_equal(
+        mesh.point_data["point_values"], before.point_data["point_values"],
+    )
+    np.testing.assert_array_equal(mesh.cell_data["cell_values"], before.cell_data["cell_values"])
+    assert list(mesh.field_data) == list(before.field_data)
+
+    if topology != "mixed":
+        converted = mesh.cell_data_to_point_data()
+        write_geoh5(converted, target, entity_name="valid")
+        restored = read_geoh5(target)["valid"]
+        np.testing.assert_array_equal(
+            restored.point_data["cell_values"], converted.point_data["cell_values"],
+        )
+
+
+@pytest.mark.parametrize("writer", ["converter", "existing"])
+def test_points_cell_data_rejection_precedes_entity_mutation(tmp_path: Path, writer: str):
+    mesh = pyvista.PolyData(VERTICES.copy())
+    mesh.point_data["point_values"] = np.arange(mesh.n_points)
+    mesh.cell_data["cell_values"] = np.arange(mesh.n_cells)
+    with Workspace.create(tmp_path / "target.geoh5") as ws:
+        existing = Points.create(ws, name="existing", vertices=VERTICES)
+        existing.add_data({"original": {"association": "VERTEX", "values": INT_VALUES}})
+        with pytest.raises(ValueError, match="Points cannot preserve cell data"):
+            if writer == "converter":
+                vtk_to_points(mesh, ws, "invalid")
+            else:
+                add_data_to_geoh5(existing, mesh)
+        assert ws.get_entity("invalid") == [None]
+        assert "point_values" not in existing.get_data_list()
+        np.testing.assert_array_equal(existing.get_data("original")[0].values, INT_VALUES)
+
+
+def test_points_cell_channel_is_rejected_by_all_read_paths(tmp_path: Path):
+    source = tmp_path / "source.geoh5"
+    with Workspace.create(source) as ws:
+        obj = Points.create(ws, name="model", vertices=VERTICES)
+        obj.add_data({"cell_values": {"association": "CELL", "values": FLOAT_VALUES}})
+        uid = obj.uid
+
+    with (
+        Workspace(source, mode="r") as ws,
+        pytest.raises(ValueError, match="Points cell-associated channel 'cell_values'"),
+    ):
+        points_to_vtk(ws.get_entity(uid)[0])
+    with pytest.raises(ValueError, match="Points cell-associated channel 'cell_values'"):
+        read_geoh5(source)
+    with pytest.raises(ValueError, match="Points cell-associated channel 'cell_values'"):
+        read_geoh5_entities(source, uid)

@@ -18,8 +18,10 @@ from geoh5py.data.float_data import FloatData
 from geoh5py.data.integer_data import IntegerData
 from geoh5py.data.referenced_data import ReferencedData
 from geoh5py.objects.block_model import BlockModel
+from geoh5py.objects.cell_object import CellObject
 from geoh5py.objects.drillhole import Drillhole
 from geoh5py.objects.object_base import ObjectBase
+from geoh5py.objects.points import Points
 from geoh5py.objects.surface import Surface
 from geoh5py.shared import FLOAT_NDV
 from geoh5py.shared.utils import find_unique_name
@@ -156,6 +158,15 @@ def add_data_to_vtk(
         if values is None:
             continue
         association = data.association.name
+        if (
+            association == "CELL"
+            and isinstance(entity, Points)
+            and not isinstance(entity, CellObject)
+        ):
+            raise ValueError(
+                f"Points cell-associated channel {data.name!r} cannot be represented: "
+                "Points has no cell topology."
+            )
         if association == "OBJECT":
             name = data.name
             if name in used:
@@ -783,6 +794,14 @@ def _add_array_to_geoh5(
             )
 
 
+def _validate_points_cell_data(data: pyvista.DataSet) -> None:
+    if data.cell_data:
+        raise ValueError(
+            "Points cannot preserve cell data; explicitly convert cell arrays to point data "
+            "before export if that mapping is intended."
+        )
+
+
 def add_data_to_geoh5(
     output: ObjectBase, data: pyvista.DataSet, *, compression: int = DEFAULT_COMPRESSION,
     _referenced: dict | None = None,
@@ -807,10 +826,12 @@ def add_data_to_geoh5(
         If an ordinary integer array contains values outside the signed
         32-bit geoh5 range, finite float values cannot be stored safely,
         complex values are present, text labels collide case-insensitively,
-        or output channel names collide. Referenced codes use their separate
-        unsigned range.
+        output channel names collide, or Points output has cell data.
+        Referenced codes use their separate unsigned range.
 
     """
+    if isinstance(output, Points) and not isinstance(output, CellObject):
+        _validate_points_cell_data(data)
     if _referenced is None:
         referenced = _ordinary_referenced_metadata(data, surface=isinstance(output, Surface))
         _validate_export_arrays(data, referenced)

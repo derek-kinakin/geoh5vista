@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject cell arrays when exporting Points instead of writing observations
+  that cannot be read back as point data.
 - Preserve numeric, Boolean, colour and referenced object-associated channels
   as field arrays with provenance on Points, Curve, Surface, Grid2D and
   BlockModel round trips.

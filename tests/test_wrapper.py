@@ -1013,7 +1013,7 @@ def test_write_geoh5_preserves_utm_vertices(tmp_path: Path, dtype, kind):
         entity_type = Points
         cells = None
     mesh.point_data["sample"] = np.arange(mesh.n_points, dtype=float)
-    if mesh.n_cells:
+    if cells is not None:
         mesh.cell_data["grade"] = np.arange(mesh.n_cells, dtype=float) + 10
     mesh.user_dict["geoh5"] = {
         "schema_version": 1,
@@ -1031,14 +1031,16 @@ def test_write_geoh5_preserves_utm_vertices(tmp_path: Path, dtype, kind):
         if cells is not None:
             np.testing.assert_array_equal(entity.cells, cells)
         np.testing.assert_array_equal(entity.get_data("sample")[0].values, mesh["sample"])
-        if mesh.n_cells:
+        if cells is not None:
             np.testing.assert_array_equal(entity.get_data("grade")[0].values, mesh["grade"])
         assert not entity.visible
         assert list(entity.visual_parameters.colour) == [12, 34, 56]
         assert set(entity.get_data_list()) == (
             {"sample", "grade", "Visual Parameters"}
-            if mesh.n_cells else {"sample", "Visual Parameters"}
+            if cells is not None else {"sample", "Visual Parameters"}
         )
+    restored = read_geoh5(path)["utm"]
+    np.testing.assert_array_equal(restored.points, points)
     _assert_mesh_unchanged(mesh, original)
     assert mesh.points.dtype == dtype
 
@@ -1063,7 +1065,8 @@ def test_write_geoh5_mixed_cells_preserve_precision_and_selection(tmp_path: Path
         expected_cells = None
         entity_type = Points
     mesh.point_data["sample"] = np.arange(mesh.n_points, dtype=float)
-    mesh.cell_data["grade"] = np.array([10., 20.])
+    if expected_cells is not None:
+        mesh.cell_data["grade"] = np.array([10., 20.])
     mesh.user_dict["geoh5"] = {
         "schema_version": 1,
         "display": {"name": "selected", "visible": False, "colour": [12, 34, 56]},
@@ -1082,10 +1085,16 @@ def test_write_geoh5_mixed_cells_preserve_precision_and_selection(tmp_path: Path
         np.testing.assert_array_equal(
             entity.get_data("sample")[0].values, mesh["sample"][expected_indices],
         )
-        np.testing.assert_array_equal(entity.get_data("grade")[0].values, [10.])
-        assert set(entity.get_data_list()) == {"sample", "grade", "Visual Parameters"}
+        if expected_cells is not None:
+            np.testing.assert_array_equal(entity.get_data("grade")[0].values, [10.])
+        assert set(entity.get_data_list()) == (
+            {"sample", "grade", "Visual Parameters"} if expected_cells is not None
+            else {"sample", "Visual Parameters"}
+        )
         assert not entity.visible
         assert list(entity.visual_parameters.colour) == [12, 34, 56]
+    restored = read_geoh5(path)["selected"]
+    np.testing.assert_array_equal(restored.points, points[expected_indices])
     _assert_mesh_unchanged(mesh, original)
     assert mesh.points.dtype == dtype
 

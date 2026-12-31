@@ -108,6 +108,13 @@ Converted workspace blocks have unique keys even when source names collide.
 The original entity name and UID remain in the block's `user_dict["geoh5"]`
 display and source metadata.
 
+Points export rejects VTK cell arrays, including data on vertex or polyvertex
+cells: Points has no cell topology with which to preserve those observations.
+When mapping cell values to points is intended, explicitly apply
+`cell_data_to_point_data()` before export and verify the resulting values.
+Existing Points files containing cell-associated numeric, Boolean, colour or
+referenced observations raise a descriptive error on import.
+
 Curve imports add a cell array named `Line Index` for connected components.
 If a native channel already uses that name (ignoring case), the generated
 array receives a unique `Line Index [derived]` name instead. Its name and
