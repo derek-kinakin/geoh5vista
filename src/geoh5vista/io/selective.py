@@ -318,7 +318,9 @@ def read_geoh5_entities(
     H5Reader supplies native attributes and types; concatenated indices and
     selected payload slices are read with h5py. All selected channels are retained.
     Set ``referenced_labels=True`` to expand supported referenced codes to text arrays.
-    Float64 observation channels retain their precision on ordinary supported objects.
+    Native float64 observations retain their precision for Points, Curve,
+    Surface, Grid2D, BlockModel and drillholes; drillhole sampling depths
+    and interval bounds are also preserved.
 
     The source is opened read-only. Entities are reconstructed in an owned
     in-memory workspace using public APIs; only detached PyVista blocks escape.

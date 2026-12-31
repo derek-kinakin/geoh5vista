@@ -45,8 +45,9 @@ def read_geoh5(
 ) -> pyvista.MultiBlock:
     """Load a geoh5 workspace and convert its entities to a ``pyvista.MultiBlock``.
 
-    Native float64 observation channels retain their precision for Points,
-    Curve, Surface, Grid2D and BlockModel.
+    Native float64 observations retain their precision for Points, Curve,
+    Surface, Grid2D, BlockModel and drillholes. Drillhole sampling depths
+    and interval bounds are also preserved.
 
     Parameters
     ----------

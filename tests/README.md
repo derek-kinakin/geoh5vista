@@ -17,6 +17,7 @@ Package boundaries and discovery:
 - `test_hierarchy.py` - Shared native hierarchy, root aliases, and rootless forests
 - `test_selective.py` - Selected payload loading and resource ownership
 - `test_visibility.py` - Stored entity visibility versus per-view visibility
+- `test_producer_files.py` - Opt-in checks against external producer files
 
 Conversion (`geoh5vista.converters`):
 
@@ -59,6 +60,27 @@ This is not exhaustive evidence for all geoh5 data types, metadata, or
 producer versions. The [conversion reference](../docs/conversion-reference.md)
 records intentional losses and unsupported directions. The CI fixtures are
 synthetic; `assets/` is not available in a fresh checkout.
+
+### Producer-file integration checks
+
+The optional `test_producer_files.py` uses locally supplied files under the
+same relative paths as `assets/`; the files are not distributed with the tests.
+On 2026-12-30 the checks passed against the local sample set: nine writable
+objects across Points, Curve, Surface, Grid2D and BlockModel, and six holes
+from two concatenated drillhole files. They compare geometry, connectivity,
+point/cell/field arrays and referenced value maps between direct and selective
+reads; the writable objects are also exported, reopened and compared for
+geometry, connectivity, point/cell arrays and value maps. Drillhole export and
+complete metadata fidelity are not covered by these checks.
+
+To run them in PowerShell, set the path explicitly:
+
+```powershell
+$env:GEOH5VISTA_PRODUCER_ASSETS = 'C:\path\to\assets'
+hatch run test:pytest tests\test_producer_files.py
+```
+
+They skip when the variable is absent; an invalid path or missing sample fails.
 
 ## Running Tests
 

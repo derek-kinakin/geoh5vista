@@ -457,6 +457,10 @@ Overlapping selections are deduplicated; output uses depth-first hierarchy
 order with siblings sorted by UID, not request order. Hidden objects are included
 and preserve their own stored visibility. Unsupported descendants are skipped,
 but explicitly selecting an unsupported object raises `ValueError`.
+Within a selected drillhole group, holes are also ordered by UID; direct or full
+conversion follows geoh5py's group-child order instead. When names collide,
+the generated block names can consequently differ. Use source UIDs to match
+holes across these read paths rather than relying on block position or name.
 
 For concatenated drillholes, H5Reader supplies attribute/type metadata. The
 reader uses the shared indices to read only selected holes' payload slices,
