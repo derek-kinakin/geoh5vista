@@ -12,6 +12,7 @@ from geoh5py.workspace.workspace import Workspace
 from geoh5vista.converters.dispatch import geoh5wrap
 from geoh5vista.converters.label import get_label_text, label_geom_to_vtk, label_to_vtk
 from geoh5vista.io.readers import read_geoh5
+from geoh5vista.io.selective import read_geoh5_entities
 
 LABEL_POSITION = (10.0, 20.0, 30.0)
 TARGET_POSITION = (1.5, 2.5, 3.5)
@@ -93,6 +94,19 @@ def test_read_geoh5_includes_labels(label_path: Path):
     result = read_geoh5(label_path, mode="r")
     assert "Label1" in result.keys()  # noqa: SIM118 - MultiBlock iterates blocks, not keys
     np.testing.assert_allclose(result["Label1"].points, [LABEL_POSITION, TARGET_POSITION])
+
+
+def test_label_full_and_selective_reads_preserve_native_content(label_path: Path):
+    with Workspace(label_path, mode="r") as ws:
+        uid = ws.get_entity("Label1")[0].uid
+    for label in (read_geoh5(label_path)["Label1"], read_geoh5_entities(label_path, uid)[0]):
+        np.testing.assert_array_equal(label.points, [LABEL_POSITION, TARGET_POSITION])
+        np.testing.assert_array_equal(label.lines, [2, 0, 1])
+        metadata = label.user_dict["geoh5"]
+        assert metadata["source"]["uid"] == str(uid)
+        assert metadata["display"]["name"] == "Label1"
+        assert metadata["display"]["colour"] == [255, 170, 127]
+        assert metadata["label"] == LABEL_TEXT
 
 
 def test_label_missing_positions_raises(tmp_path: Path):

@@ -18,6 +18,8 @@ Package boundaries and discovery:
 - `test_selective.py` - Selected payload loading and resource ownership
 - `test_visibility.py` - Stored entity visibility versus per-view visibility
 - `test_producer_files.py` - Opt-in checks against external producer files
+- `test_native_roundtrip.py` - Native-source public round trips with independent
+  reopened-geoh5 assertions
 
 Conversion (`geoh5vista.converters`):
 
@@ -56,6 +58,18 @@ Numeric, Boolean, colour and referenced object-associated channels are checked
 through direct, full and selective reads, geoh5 export, and VTK XML persistence.
 Curve tests also cover repeated persisted round trips, saved VTK provenance,
 and source-authored or edited `Line Index` arrays.
+`test_native_roundtrip.py` exercises each writable object through both public
+read paths, then inspects a reopened native destination. Its asymmetric
+fixtures cover topology, grid centroids paired with unique cell IDs, floating
+values and NaNs, referenced maps with unused keys, native Boolean-to-integer
+conversion, native colour, object-associated integers and display metadata.
+It also checks that duplicate-name workspace objects retain their own geometry
+and data, and that the comparison detects representative corruptions. Existing
+`test_grid2d.py` and `test_blockmodel.py` cases provide broader rotation and
+signed-axis coverage; `test_wrapper.py`, `test_data.py`, and
+`test_boolean_conversion.py` cover colour, component, boundary and
+loss-prevention behavior. `test_label.py`, `test_slicer.py`, and
+`test_drillholes.py` check the supported read-only paths.
 Points tests reject vertex-cell and polyvertex-cell data before export while
 checking that explicit point-data conversion remains readable.
 Slicer tests cover large-coordinate positions across direct, full, selective
@@ -78,14 +92,19 @@ synthetic; `assets/` is not available in a fresh checkout.
 
 The optional `test_producer_files.py` uses locally supplied files under the
 same relative paths as `assets/`; the files are not distributed with the tests.
-On 2026-12-30 the checks passed against the local sample set: nine writable
+On 2027-01-01 the checks passed against the local sample set: nine writable
 objects across Points, Curve, Surface, Grid2D and BlockModel, and six holes
 from two concatenated drillhole files. They compare geometry, connectivity,
 point/cell/field arrays and referenced value maps between direct and selective
 reads; the writable objects are also exported, reopened and compared for
-geometry, connectivity, point/cell arrays and value maps. The drillhole
-composites are additionally saved and reopened as VTM. Drillhole export to geoh5
-and complete metadata fidelity are not covered by these checks.
+geometry, connectivity, point/cell arrays and value maps. Reopened native
+outputs are checked against source geometry, display metadata and one selected
+native observation per object when available; grid observations are matched to
+source centroids. The first Grid2D sample has no observation to compare. The
+drillhole composites are additionally saved and reopened as VTM. Drillhole
+export to geoh5 and complete metadata fidelity are not covered by these checks.
+These are selected samples, not evidence for every object, producer version or
+native channel; they do not replace the synthetic CI fixtures.
 
 To run them in PowerShell, set the path explicitly:
 
