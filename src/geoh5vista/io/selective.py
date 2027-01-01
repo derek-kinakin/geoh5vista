@@ -1,4 +1,8 @@
-"""Experimental H5Reader-based conversion without opening the source workspace."""
+"""Experimental selective loading via H5Reader and an owned in-memory workspace.
+
+Hierarchy discovery determines source membership and selection; reconstructed
+entities exist only while conversion runs. Only detached PyVista blocks escape.
+"""
 
 from __future__ import annotations
 
@@ -326,6 +330,37 @@ def read_geoh5_entities(
     in-memory workspace using public APIs; only detached PyVista blocks escape.
     Ancestors retain source identities and display attributes, not their payloads.
     This prototype scans hierarchy metadata, not just the selected branch.
+
+    Parameters
+    ----------
+    workspace_path : str or pathlib.Path
+        Existing geoh5 file opened read-only for the duration of the call.
+    uids : UUID, str, or iterable of UUID or str
+        One or more native entity or group identities. Groups expand to
+        supported descendants; duplicate and overlapping selections are removed.
+    drillhole_representation : {"composite", "merged"}, optional
+        Preserve drillhole components by default, or request a merged line view
+        subject to its compatibility restrictions.
+    curve_tolerance : float, optional
+        Maximum drillhole circular-arc chord error in workspace distance units;
+        default is 0.01.
+    referenced_labels : bool, optional
+        Add companion text arrays for supported referenced codes.
+
+    Returns
+    -------
+    pyvista.MultiBlock
+        Detached converted blocks in deterministic native hierarchy order.
+
+    Raises
+    ------
+    ValueError
+        If the selection is empty, unreachable, or explicitly unsupported, or
+        if the representation or curve tolerance is invalid.
+    NotImplementedError
+        If the selection requires an unsupported concatenated entity.
+    OSError
+        If the source cannot be opened.
     """
     if drillhole_representation not in ("composite", "merged"):
         raise ValueError("drillhole_representation must be 'composite' or 'merged'.")

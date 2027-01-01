@@ -85,6 +85,8 @@ def vtk_geom_to_points(
         The geoh5py workspace to add the new points to.
     name : str
         The name of the new points.
+    compression : int, optional
+        Gzip compression level passed to geoh5py; default is 2.
 
     Returns
     -------
@@ -116,6 +118,8 @@ def vtk_to_points(
         The geoh5py workspace to add the new points to.
     name : str
         The name of the new points.
+    compression : int, optional
+        Gzip compression level for geometry and data; default is 2.
 
     Returns
     -------
@@ -125,7 +129,7 @@ def vtk_to_points(
     Raises
     ------
     ValueError
-        If the dataset contains cell data, which Points cannot preserve.
+        If cell data or other unsupported arrays cannot be preserved.
 
     """
     _validate_points_cell_data(vtk)

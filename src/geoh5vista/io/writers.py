@@ -1,4 +1,9 @@
-"""Geoh5 file export orchestration."""
+"""Geoh5 file export orchestration and batch preflight.
+
+Known unsupported inputs are checked before the destination is opened.
+Conversion itself is not transactional; later failures can leave earlier
+entities in the destination.
+"""
 
 from __future__ import annotations
 
@@ -38,7 +43,12 @@ _LOGGER = logging.getLogger(__name__)
 def vtk_to_entities(
     data: list[pyvista.DataSet] | pyvista.MultiBlock | pyvista.DataSet,
 ) -> list[pyvista.DataSet]:
-    """Ensure that data is a list of pyvista DataSet objects."""
+    """Normalize a dataset, list, or nested MultiBlock to a list of datasets.
+
+    MultiBlocks are flattened using PyVista's recursive iterator. A supplied
+    list is returned unchanged; its elements are not validated here.
+    Unsupported outer input types raise ``TypeError``.
+    """
     if isinstance(data, pyvista.MultiBlock):
         # Iterate blocks: names may repeat, and looking them up is slow.
         return list(data.recursive_iterator())
@@ -83,14 +93,39 @@ def write_geoh5(
     matching the first cell's type.
 
     ``data`` may be a dataset, a list, or a MultiBlock; nested MultiBlocks are
-    flattened. ``entity_name`` overrides dataset names when supplied.
+    flattened. A nonempty ``entity_name`` overrides dataset names.
     The input datasets are not modified. Drillhole composites cannot be exported.
     Complex point and cell arrays are rejected instead of losing their imaginary parts.
 
     ``compression`` is the gzip level for new geometry and data, from 0 (none)
     to 9. Higher levels write more slowly and can give smaller files.
-    Conversion failures propagate, and entities written earlier in the same
-    call may already have been added to the workspace.
+    Known unsupported inputs are preflighted before opening the destination.
+    Other conversion failures propagate, and entities written earlier in the
+    same call may already have been added to the workspace.
+
+    Parameters
+    ----------
+    data : pyvista.DataSet, list of pyvista.DataSet, or pyvista.MultiBlock
+        Dataset or collection of datasets to export.
+    workspace_path : str or pathlib.Path
+        Destination geoh5 file. Existing workspaces are appended to; a
+        missing workspace is created.
+    entity_name : str or None, optional
+        A nonempty name overrides the name of each created entity. Otherwise use stored
+        display metadata, a legacy name, or a generated fallback.
+    compression : int, optional
+        Gzip level from 0 to 9; default is 2.
+    mixed_cell_policy : {"reject", "first"}, optional
+        Reject mixed cell types by default or explicitly retain the first type.
+
+    Raises
+    ------
+    TypeError
+        If the outer data input has an unsupported type.
+    ValueError
+        If the compression, policy, or input data cannot be exported safely.
+    RuntimeError
+        If a dataset or cell type has no registered converter.
     """
     if type(compression) is not int or not 0 <= compression <= 9:
         raise ValueError("compression must be an integer from 0 to 9.")

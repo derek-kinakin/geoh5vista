@@ -238,8 +238,8 @@ def blockmodel_to_vtk(
 
     Uniformly spaced models are returned as ``pyvista.ImageData``. Models with
     variable spacing within any axis are returned as ``pyvista.StructuredGrid``.
-    This function converts the block model geometry and transfers all associated
-    data.
+    This function converts the block model geometry and transfers supported
+    associated data.
 
     Parameters
     ----------
@@ -351,6 +351,8 @@ def vtk_geom_to_blockmodel(
         The geoh5py workspace to add the new block model to.
     name : str
         The name of the new block model.
+    compression : int, optional
+        Gzip compression level passed to geoh5py; default is 2.
 
     Returns
     -------
@@ -448,12 +450,21 @@ def vtk_to_blockmodel(
         The geoh5py workspace to add the new block model to.
     name : str
         The name of the new block model.
+    compression : int, optional
+        Gzip compression level for geometry and data; default is 2.
 
     Returns
     -------
     geoh5py.objects.block_model.BlockModel
         The newly created block model.
 
+    Raises
+    ------
+    TypeError
+        If the input is not ImageData or StructuredGrid.
+    ValueError
+        If geometry or arrays cannot be represented without loss, including
+        when point data is present.
 
     """
     if isinstance(vtk, (pyvista.ImageData, pyvista.StructuredGrid)):

@@ -1,4 +1,8 @@
-"""Converter dispatch and assembly of PyVista visualization blocks."""
+"""Dispatch conversions and assemble visualization blocks.
+
+Read dispatch follows the lightweight registry; write dispatch is a separate
+dataset/cell-type table. A registered reader does not imply write support.
+"""
 
 from __future__ import annotations
 
@@ -50,15 +54,15 @@ def geoh5wrap(
 
     Parameters
     ----------
-    data : geoh5py.objects.object_base.ObjectBase
-        The geoh5py data object to wrap.
+    data : geoh5py.objects.object_base.ObjectBase, DrillholeGroup, or None
+        A supported native object or drillhole group. ``None`` passes through.
     referenced_labels : bool, optional
         Expand referenced codes into text arrays for supported objects. Default is False.
 
     Returns
     -------
-    pyvista.DataSet
-        The wrapped PyVista data object.
+    pyvista.DataSet, pyvista.MultiBlock, or None
+        The converted representation, or ``None`` for a ``None`` input.
 
     Raises
     ------
@@ -94,13 +98,22 @@ def entities_to_vtk(
     ----------
     entity_list : list
         A list of geoh5py entities to convert.
+    drillhole_representation : {"composite", "merged"}, optional
+        Preserve individual drillhole components by default, or request a
+        merged line visualization subject to its compatibility restrictions.
+    curve_tolerance : float, optional
+        Maximum drillhole circular-arc chord error in workspace distance units;
+        default is 0.01.
+    load_only_visible : bool, optional
+        Skip entities whose own stored visibility checkbox is false.
     referenced_labels : bool, optional
         Expand referenced codes into text arrays for supported objects. Default is False.
 
     Returns
     -------
     pyvista.MultiBlock
-        A MultiBlock object containing the converted entities.
+        Converted entities in input order. Duplicate names are made unique;
+        drillhole groups can introduce nested blocks.
 
     """
     data = pyvista.MultiBlock()
@@ -147,11 +160,39 @@ def vtkwrap(
     Use ``write_geoh5`` for file paths. Mixed-cell datasets are rejected by
     default. Set ``mixed_cell_policy="first"`` to retain only cells matching
     the first cell's type.
-    ``None`` is returned unchanged. Drillhole composites are not supported.
+    ``None`` is returned unchanged after validating the policy. Drillhole
+    composites are not supported.
 
     Unsupported dataset and cell types raise ``RuntimeError``; errors from the
     selected converter propagate to the caller. Complex point and cell arrays
     are rejected before any mixed-cell filtering.
+
+    Parameters
+    ----------
+    data : pyvista.DataSet or None
+        Dataset to convert, or ``None`` to return unchanged.
+    workspace_path : geoh5py.workspace.Workspace
+        An open, caller-owned workspace; despite the name, not a file path.
+    name : str or None, optional
+        Name passed to the selected converter.
+    compression : int, optional
+        Gzip compression level for written geometry and data; default is 2.
+    mixed_cell_policy : {"reject", "first"}, optional
+        Reject mixed cell types, or explicitly retain only the first type.
+
+    Returns
+    -------
+    geoh5py.objects.object_base.ObjectBase or None
+        The created entity, or ``None`` for a ``None`` input.
+
+    Raises
+    ------
+    TypeError
+        If a non-``None`` input is given without a Workspace object.
+    ValueError
+        If the policy, input arrays, or selected representation is invalid.
+    RuntimeError
+        If the dataset or its cell type has no registered converter.
     """
     _validate_mixed_cell_policy(mixed_cell_policy)
     if data is None:

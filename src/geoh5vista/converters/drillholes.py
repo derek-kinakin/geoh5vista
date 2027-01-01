@@ -1,4 +1,9 @@
-"""Faithful drillhole geometry and sampling-table representations."""
+"""Drillhole geometry and independent sampling-table representations.
+
+Composite blocks retain individual holes and tables. Merged lines are
+visualization derivatives and can only represent compatible observations.
+See the conversion reference for the component and metadata layout.
+"""
 
 from __future__ import annotations
 
@@ -80,6 +85,12 @@ def _normalize_table(
     locations: np.ndarray,
     fields: list[Data],
 ) -> _Table:
+    """Normalize table rows while retaining their original source indices.
+
+    Non-finite legacy depth rows can represent padding for interval vertices.
+    Data values must still align with the original coordinate rows before
+    filtering; non-finite modern coordinates and legacy interval bounds fail.
+    """
     locations = np.asarray(locations, dtype=float)
     if kind == "points":
         if locations.ndim != 1:
@@ -458,6 +469,28 @@ def drillhole_to_vtk(
     of the default composite and rejects overlapping valid observations.
     Uncached float64 observations and sampling coordinates retain their
     stored precision; existing geoh5py value caches take precedence.
+
+    Parameters
+    ----------
+    hole : geoh5py.objects.drillhole.Drillhole
+        Modern or legacy drillhole to convert.
+    curve_tolerance : float, optional
+        Finite positive chord-error limit in workspace units; default is 0.01.
+    representation : {"composite", "merged"}, optional
+        Return independent components by default, or a merged line view.
+
+    Returns
+    -------
+    pyvista.MultiBlock or pyvista.PolyData
+        A composite for ``"composite"`` or a line view for ``"merged"``.
+
+    Raises
+    ------
+    TypeError
+        If the input is not a drillhole.
+    ValueError
+        If the representation, tolerance, geometry, sampling tables, or
+        requested merged representation is invalid.
     """
     if not isinstance(hole, Drillhole):
         raise TypeError("Expected a geoh5py Drillhole.")
@@ -700,6 +733,30 @@ def drillholes_to_vtk(
     in one array cannot be represented there and raise ``ValueError``.
     Visible-only filtering uses each hole's own stored checkbox, not view flags
     or the group's state. A missing visibility attribute defaults to True.
+
+    Parameters
+    ----------
+    group : geoh5py.groups.drillhole.DrillholeGroup
+        Group whose drillhole children are converted.
+    representation : {"composite", "merged"}, optional
+        Return independent hole composites by default, or merge their lines.
+    curve_tolerance : float, optional
+        Finite positive chord-error limit in workspace units; default is 0.01.
+    load_only_visible : bool, optional
+        Skip holes whose own stored visibility checkbox is false.
+
+    Returns
+    -------
+    pyvista.MultiBlock or pyvista.PolyData
+        A group of hole composites, or a merged line visualization.
+
+    Raises
+    ------
+    TypeError
+        If the input is not a drillhole group.
+    ValueError
+        If inputs are invalid or merged holes have incompatible observations,
+        array schemas, or data definitions.
     """
     if not isinstance(group, DrillholeGroup):
         raise TypeError("Expected a geoh5py DrillholeGroup.")

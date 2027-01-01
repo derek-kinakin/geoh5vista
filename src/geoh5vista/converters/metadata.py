@@ -28,7 +28,11 @@ def _unique_name(container, name: str, uid: str | None) -> str:
 
 
 def _read_user_dict(data: pyvista.DataSet) -> dict:
-    """Isolate PyVista's field-data initialization on a shallow copy."""
+    """Read metadata without initializing field data on the input dataset.
+
+    PyVista's ``user_dict`` accessor can create field data; isolate that
+    initialization on a shallow copy when inspecting caller-owned input.
+    """
     return dict(data.copy(deep=False).user_dict)
 
 
@@ -55,14 +59,14 @@ def add_entity_metadata[T: pyvista.DataObject](output: T, entity: ObjectBase | G
     Parameters
     ----------
     output : pyvista.DataObject
-        The VTK data object to add the metadata to.
+        The VTK data object to update in place.
     entity : geoh5py.objects.object_base.ObjectBase or geoh5py.groups.base.Group
         The geoh5py entity to source the metadata from.
 
     Returns
     -------
     pyvista.DataObject
-        The VTK data object with added metadata.
+        The same VTK data object with added metadata.
     """
     parent_uid = (
         str(entity.parent.uid)

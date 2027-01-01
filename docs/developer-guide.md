@@ -76,6 +76,17 @@ these modules must preserve, including native hierarchy, visibility, array
 associations, and entity-specific geometry. Native hierarchy and visualization
 nesting are distinct; drillhole components are generated representations.
 
+### Documenting code
+
+Document public callables and records at their definitions. Describe
+non-obvious inputs, defaults, result shapes, ownership or mutation, important
+failures, and conversion limitations; use the existing NumPy-style sections
+when helpful. Keep detailed conversion rules in the conversion reference
+instead of copying them into every docstring. For internal helpers, explain
+non-obvious invariants or lifetime requirements rather than restating the
+implementation. General geoh5 format knowledge belongs in the separate
+geoh5-ai repository.
+
 ### Data flow and review boundaries
 
 - Full reads discover membership through `io.hierarchy`, then load the source

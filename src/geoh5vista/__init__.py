@@ -1,4 +1,9 @@
-"""``geoh5vista``: 3D visualization and geometry processing for Geoh5 format (geoh5) objects.
+"""Convert geoh5 objects to and from PyVista for visualization and processing.
+
+``catalog_geoh5`` and ``read_workspace_hierarchy`` provide detached,
+metadata-only discovery without importing PyVista/VTK. Conversion and
+payload-reading entry points are loaded lazily when accessed. See the
+conversion reference for supported entities and round-trip limitations.
 """
 
 from importlib import import_module

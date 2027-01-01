@@ -69,6 +69,11 @@ def surface_geom_to_vtk(trisurf: Surface) -> pyvista.PolyData:
     pyvista.PolyData
         The surface geometry as a PolyData object.
 
+    Raises
+    ------
+    ValueError
+        If geometry is missing, invalid, or contains no nonzero-area triangle.
+
     """
     _validate_surface_geometry(trisurf.vertices, trisurf.cells)
     return pyvista.make_tri_mesh(trisurf.vertices, trisurf.cells)
@@ -106,7 +111,7 @@ def vtk_geom_to_surface(
     vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str, *,
     compression: int = DEFAULT_COMPRESSION,
 ) -> Surface:
-    """Convert a ``pyvista.PolyData`` object to a ``geoh5py.objects.surface.Surface`` object.
+    """Convert a triangular PyVista mesh to geoh5py Surface geometry.
 
     Parameters
     ----------
@@ -116,6 +121,8 @@ def vtk_geom_to_surface(
         The geoh5py workspace to add the new surface to.
     name : str
         The name of the new surface.
+    compression : int, optional
+        Gzip compression level passed to geoh5py; default is 2.
 
     Returns
     -------
@@ -124,6 +131,8 @@ def vtk_geom_to_surface(
 
     Raises
     ------
+    TypeError
+        If the input is not PolyData or UnstructuredGrid.
     ValueError
         If the VTK object is not a triangular mesh or its geometry is invalid.
 
@@ -149,7 +158,7 @@ def vtk_to_surface(
     vtk: pyvista.PolyData | pyvista.UnstructuredGrid, workspace: Workspace, name: str, *,
     compression: int = DEFAULT_COMPRESSION,
 ) -> ObjectBase:
-    """Convert a ``pyvista.PolyData`` object to a ``geoh5py.objects.surface.Surface`` object.
+    """Convert a triangular PyVista mesh to a geoh5py Surface.
 
     This calls ``vtk_geom_to_surface`` and transfers supported arrays and
     display metadata to the created entity.
@@ -162,11 +171,20 @@ def vtk_to_surface(
         The geoh5py workspace to add the new surface to.
     name : str
         The name of the new surface.
+    compression : int, optional
+        Gzip compression level for geometry and data; default is 2.
 
     Returns
     -------
     geoh5py.objects.surface.Surface
         The newly created surface.
+
+    Raises
+    ------
+    TypeError
+        If the input or its metadata has an unsupported type.
+    ValueError
+        If geometry or arrays cannot be represented without loss.
 
     """
     referenced = _ordinary_referenced_metadata(vtk, surface=True)

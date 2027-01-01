@@ -64,17 +64,20 @@ def read_geoh5(
         Preserve individual holes and sampling tables by default. ``merged``
         requests a line visualization and rejects incompatible tables.
     curve_tolerance : float, optional
-        Maximum drillhole circular-arc chord error in workspace distance units.
+        Maximum drillhole circular-arc chord error in workspace distance units;
+        default is 0.01.
     referenced_labels : bool, optional
         Expand referenced codes into text arrays for supported objects. Default is False.
 
     Returns
     -------
     pyvista.MultiBlock
-        A MultiBlock object containing the converted entities.
+        Detached converted entities; drillhole groups can introduce nested blocks.
 
     Raises
     ------
+    FileNotFoundError
+        If the workspace path does not exist.
     ValueError
         If the mode or drillhole representation is unsupported, or the curve
         tolerance is not finite and positive.

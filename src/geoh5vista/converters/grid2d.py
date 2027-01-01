@@ -39,6 +39,11 @@ def grid2d_geom_to_vtk(grd: Grid2D) -> pyvista.ImageData:
     pyvista.ImageData
         The converted 2D grid geometry.
 
+    Raises
+    ------
+    ValueError
+        If required grid geometry is missing, non-finite, or invalid.
+
     """
     if grd.u_cell_size is None or grd.v_cell_size is None:
         raise ValueError("Grid2D must have cell sizes defined.")
@@ -119,6 +124,8 @@ def vtk_geom_to_grid2d(
         The geoh5py workspace to add the new grid to.
     name : str
         The name of the new grid.
+    compression : int, optional
+        Gzip compression level passed to geoh5py; default is 2.
 
     Returns
     -------
@@ -127,8 +134,10 @@ def vtk_geom_to_grid2d(
 
     Raises
     ------
+    TypeError
+        If the input is not ImageData.
     ValueError
-        If the VTK object is not a 2D ImageData object.
+        If the dimensions or geometry cannot be represented by Grid2D.
 
     """
     if not isinstance(vtk, pyvista.ImageData):
@@ -196,11 +205,21 @@ def vtk_to_grid2d(
         The geoh5py workspace to add the new grid2d to.
     name : str
         The name of the new grid2d.
+    compression : int, optional
+        Gzip compression level for geometry and data; default is 2.
 
     Returns
     -------
     geoh5py.objects.grid2d.Grid2D
         The newly created grid2d.
+
+    Raises
+    ------
+    TypeError
+        If the input is not ImageData.
+    ValueError
+        If geometry or arrays cannot be represented without loss, including
+        when point data is present.
 
     """
     if not isinstance(vtk, pyvista.ImageData):

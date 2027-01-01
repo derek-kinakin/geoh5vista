@@ -14,7 +14,8 @@ def save_drillholes(data: pyvista.MultiBlock, filename: str | Path) -> None:
 
     Nested container metadata and Boolean array types are preserved in
     reserved registries. The filename must end in ``.vtm``. Reserved registry
-    keys and unsupported nested field data raise ``ValueError``.
+    keys and unsupported nested field data raise ``ValueError``. ``data``
+    must be a MultiBlock; ``filename`` is the destination VTM path.
     """
     if not isinstance(data, pyvista.MultiBlock):
         raise TypeError("Expected a MultiBlock drillhole composite.")
@@ -71,7 +72,8 @@ def read_drillholes(filename: str | Path) -> pyvista.MultiBlock:
 
     Restore nested container metadata and Boolean array types. Invalid or
     missing metadata registries raise ``ValueError``; a non-MultiBlock file
-    raises ``TypeError``.
+    raises ``TypeError``. ``filename`` identifies the VTM file, and the
+    returned MultiBlock is independent of the file handle.
     """
     data = pyvista.read(filename)
     if not isinstance(data, pyvista.MultiBlock):

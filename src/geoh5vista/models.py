@@ -21,6 +21,8 @@ class EntityMetadata:
     UIDs are canonical UUID strings. Colour is RGB, or ``None`` if absent.
     Conversion support describes the type, not the validity of its geometry.
     ``parent_uid`` may identify a root or organizational group not cataloged.
+    ``unsupported_reason`` explains an unregistered type, or is ``None`` when
+    conversion is supported. Visibility is the entity's own stored checkbox.
     """
 
     uid: str
@@ -44,6 +46,8 @@ class HierarchyEntity:
     stored Visual Parameters RGB, or ``None`` when absent, not loaded, or the
     entity is not an object. Attached data channels and property groups are
     deliberately excluded; they are discovered when entities are read.
+    Construction normalizes UIDs and rejects invalid kinds, colours, or
+    concatenated non-objects.
     """
 
     uid: str
@@ -89,7 +93,11 @@ class WorkspaceHierarchy:
 
     Includes organizational groups and unsupported objects. Nodes, UID lookup,
     and child relationships remain usable after the source file closes.
+    ``version`` is the source format version, ``nodes`` preserve discovery
+    order, and ``by_uid`` and ``top_level_uids`` expose immutable lookups.
     Attached data channels and property groups are not represented.
+    Construction rejects duplicate UIDs, missing parents, cycles, and
+    invalid root or version information.
     """
 
     version: float
@@ -145,11 +153,14 @@ class WorkspaceHierarchy:
         return next((node.uid for node in self.nodes if node.is_root), None)
 
     def node(self, uid: UUID | str) -> HierarchyEntity:
-        """Look up a native entity by UUID; unknown identities raise ``KeyError``."""
+        """Look up an entity by UUID; unknown identities raise ``KeyError``.
+
+        Malformed UUID strings raise ``ValueError`` during normalization.
+        """
         return self.by_uid[str(UUID(str(uid)))]
 
     def children(self, uid: UUID | str) -> tuple[HierarchyEntity, ...]:
-        """Return immediate children in discovery order."""
+        """Return immediate children in discovery order; unknown UIDs raise ``KeyError``."""
         node = self.node(uid)
         return tuple(self.by_uid[child] for child in self._children[node.uid])
 
@@ -169,7 +180,11 @@ class WorkspaceHierarchy:
         *,
         include_self: bool = False,
     ) -> Iterator[HierarchyEntity]:
-        """Traverse a branch depth-first without filtering unsupported entities."""
+        """Traverse a branch depth-first without filtering unsupported entities.
+
+        ``include_self`` includes the selected node before its descendants.
+        Lookup occurs when the iterator is consumed.
+        """
         node = self.node(uid)
         pending = (
             [node.uid] if include_self else list(reversed(self._children[node.uid]))
@@ -180,7 +195,11 @@ class WorkspaceHierarchy:
             pending.extend(reversed(self._children[current]))
 
     def select(self, uids: Iterable[UUID | str]) -> tuple[HierarchyEntity, ...]:
-        """Expand and deduplicate selected branches, returning discovery order."""
+        """Expand and deduplicate selected branches, returning discovery order.
+
+        The result includes each selected node and its descendants. Unknown
+        identities raise ``KeyError``; an empty selection returns an empty tuple.
+        """
         pending = [self.node(uid).uid for uid in uids]
         selected = set()
         while pending:

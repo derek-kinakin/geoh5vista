@@ -127,6 +127,8 @@ def vtk_geom_to_curve(
         The geoh5py workspace to add the new curve to.
     name : str
         The name of the new curve.
+    compression : int, optional
+        Gzip compression level passed to geoh5py; default is 2.
 
     Returns
     -------
@@ -135,8 +137,10 @@ def vtk_geom_to_curve(
 
     Raises
     ------
+    TypeError
+        If the input is not PolyData or UnstructuredGrid.
     ValueError
-        If the VTK object does not contain only lines or polylines.
+        If the VTK object does not contain only lines or valid polylines.
 
     """
 
@@ -154,6 +158,7 @@ def vtk_geom_to_curve(
 def _line_segments(
     vtk: pyvista.PolyData | pyvista.UnstructuredGrid,
 ) -> pyvista.PolyData | pyvista.UnstructuredGrid:
+    """Validate line topology and split polylines into two-point VTK cells."""
     if not isinstance(vtk, (pyvista.PolyData, pyvista.UnstructuredGrid)):
         raise TypeError("Curve geometry requires PolyData or UnstructuredGrid.")
     cell_types = set(vtk.distinct_cell_types)
@@ -172,6 +177,11 @@ def _line_segments(
 def _without_unchanged_line_index(
     vtk: pyvista.PolyData | pyvista.UnstructuredGrid,
 ) -> pyvista.PolyData | pyvista.UnstructuredGrid:
+    """Exclude a provenance-marked, unchanged generated index without mutating input.
+
+    Edited or unmarked arrays remain observations; invalid provenance is
+    rejected rather than silently dropping an array.
+    """
     metadata = _read_user_dict(vtk).get("geoh5", {})
     if not isinstance(metadata, dict) or "curve" not in metadata:
         return vtk
@@ -210,6 +220,8 @@ def vtk_to_curve(
         The geoh5py workspace to add the new curve to.
     name : str
         The name of the new curve.
+    compression : int, optional
+        Gzip compression level for geometry and data; default is 2.
 
     Returns
     -------

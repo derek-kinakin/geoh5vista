@@ -1,4 +1,9 @@
-"""This module provides functions for transferring data between geoh5py and PyVista objects."""
+"""Transfer observations and provenance between geoh5py and PyVista.
+
+Ordinary objects and BlockModels use different cell ordering. Referenced and
+object-associated arrays carry metadata needed to restore their semantics;
+export preflight rejects cases that would silently lose supported data.
+"""
 
 from __future__ import annotations
 
@@ -55,7 +60,7 @@ _FLOAT_OVERRIDES: ContextVar[Mapping[UUID, np.ndarray] | None] = ContextVar(
 
 @contextmanager
 def uncached_data_reads() -> Iterator[None]:
-    """Read grid values without caching them on their geoh5py entities.
+    """Read values without caching them on their geoh5py entities.
 
     Only for callers that own the workspace and discard its entities. geoh5py
     entities sit in reference cycles, so cached values would otherwise stay in
@@ -70,6 +75,11 @@ def uncached_data_reads() -> Iterator[None]:
 
 @contextmanager
 def _preserved_float_values(values: Mapping[UUID, np.ndarray]) -> Iterator[None]:
+    """Temporarily supply selected native float payloads during reconstruction.
+
+    Overrides are scoped to this context and keyed by source data UID, so
+    conversion can avoid lower-precision reconstructed caches.
+    """
     token = _FLOAT_OVERRIDES.set(values)
     try:
         yield
@@ -93,6 +103,12 @@ def _normalize_float_byteorder(values: np.ndarray) -> np.ndarray:
 
 
 def _data_values(data: Data, *, format_length: bool = True) -> np.ndarray | None:
+    """Read values while preserving selected or uncached native float precision.
+
+    An explicit reconstruction override wins first, followed by any existing
+    entity cache, which can contain unsaved edits. Owned read-only conversions
+    may opt out of populating caches with ``uncached_data_reads``.
+    """
     overrides = _FLOAT_OVERRIDES.get()
     if isinstance(data, FloatData) and overrides is not None and data.uid in overrides:
         values = overrides[data.uid]
@@ -129,7 +145,7 @@ def add_data_to_vtk(
     Parameters
     ----------
     output : pyvista.DataSet
-        The VTK data object to add the data to.
+        The VTK data object to update in place.
     entity : geoh5py.objects.object_base.ObjectBase
         The geoh5py entity to source the data from.
     referenced_labels : bool, optional
@@ -138,7 +154,7 @@ def add_data_to_vtk(
     Returns
     -------
     pyvista.DataSet
-        The VTK data object with added data.
+        The same VTK data object with added data.
 
     """
 
@@ -279,12 +295,13 @@ def add_drillhole_interval_data_to_vtk(
     Returns
     -------
     pyvista.PolyData
-        The VTK line object with added cell data.
+        The input VTK line object, updated with point and cell observations.
 
     Raises
     ------
     ValueError
-        If the input VTK object does not have a 'depth' point data array.
+        If the trace geometry or depth array is incompatible with the tables,
+        or overlapping observations cannot be represented.
 
     """
 
@@ -308,6 +325,8 @@ def add_data_to_vtk_grid(
     data needs to be reshaped and transposed to match the VTK cell
     ordering. Uncached float64 channels retain their stored precision; an
     existing geoh5py cache takes precedence.
+    Supported cell observations become cell arrays; object observations use
+    field arrays with provenance. The supplied grid is updated in place.
 
     Parameters
     ----------
@@ -589,7 +608,7 @@ def create_value_map(data: pyvista.DataSet, name: str) -> dict:
     ------
     ValueError
         If text values collide case-insensitively with each other or the
-        automatically inserted 'Unknown' label.
+        reserved 'Unknown' label. The exact label 'Unknown' is allowed at key 0.
     """
     _validate_text_values(name, np.asarray(data[name]).ravel())
     return _value_map_from_values(data[name])
@@ -833,7 +852,8 @@ def add_data_to_geoh5(
     Modifies the geoh5py entity in place by adding point and cell data
     arrays and provenance-marked object field arrays. Multi-component arrays (e.g. ``Normals``)
     are split into one geoh5 data entry per component, and unsigned 8-bit
-    RGB/RGBA arrays are written as geoh5 colour data. For BlockModel use
+    RGB/RGBA arrays are written as geoh5 colour data except on Surface,
+    where components are written separately. For BlockModel use
     ``add_grid_data_to_geoh5`` instead to preserve cell ordering.
 
     Parameters
@@ -842,6 +862,13 @@ def add_data_to_geoh5(
         The geoh5py entity to add the data to.
     data : pyvista.DataSet
         The VTK data object to source the data from.
+    compression : int, optional
+        Gzip compression level passed to geoh5py when creating data; default is 2.
+
+    Returns
+    -------
+    geoh5py.objects.object_base.ObjectBase
+        The same entity, updated in place.
 
     Raises
     ------
@@ -1093,6 +1120,13 @@ def add_grid_data_to_geoh5(
         The block model to add the data to.
     data : pyvista.ImageData | pyvista.StructuredGrid
         A grid matching the block model geometry.
+    compression : int, optional
+        Gzip compression level passed to geoh5py when creating data; default is 2.
+
+    Returns
+    -------
+    geoh5py.objects.block_model.BlockModel
+        The same block model, updated in place.
 
     Raises
     ------

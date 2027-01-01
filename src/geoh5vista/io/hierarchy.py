@@ -48,7 +48,11 @@ __all__ = (
 
 @dataclass
 class HierarchyNode:
-    """Internal discovery record; HDF5 handles are valid only while the source is open."""
+    """Handle-backed discovery record; not a detached public hierarchy entity.
+
+    ``group`` and ``concatenator`` are HDF5 handles valid only while the
+    source is open. Use ``snapshot_hierarchy`` before closing the file.
+    """
 
     uid: str
     attributes: dict
@@ -84,6 +88,9 @@ def snapshot_hierarchy(
 
     Visibility comes from already-read attributes. Colours are only attached
     when supplied (see :func:`read_colours`), so snapshots alone read no datasets.
+    ``version`` is the source format version, ``nodes`` are handle-backed
+    records in discovery order, and ``colours`` maps entity UIDs to RGB values
+    or ``None``. The returned hierarchy remains usable after the file closes.
     """
     colours = colours or {}
     return WorkspaceHierarchy(
@@ -172,7 +179,9 @@ def _concatenated_colours(
 def read_colours(nodes: list[HierarchyNode]) -> dict[str, Colour | None]:
     """Read object colours from Visual Parameters XML only, while handles are open.
 
-    No other attached data, geometry or values are read. Groups have no colour.
+    ``nodes`` must have live source handles. The result maps object UIDs to
+    RGB tuples or ``None``. No other attached data, geometry or values are
+    read. Groups have no colour and are omitted.
     """
     property_ids: dict[str, set[str]] = {}
     for node in nodes:
@@ -233,6 +242,8 @@ def concatenated_records(handle: h5py.Group, version: float) -> list[dict]:
 
     Indexed concatenators use ``H5Reader.fetch_concatenated_attributes``;
     hierarchy-only handles, which H5Reader cannot address, are decoded directly.
+    ``handle`` is the open concatenator group and ``version`` is the source
+    format version. Returns the attribute dictionaries in stored order.
     """
     # Mirrors Concatenator.concat_attr_str.
     label = "Attributes Jsons" if version > 2.0 else "Attributes"
@@ -262,7 +273,10 @@ def concatenated_records(handle: h5py.Group, version: float) -> list[dict]:
 def concatenated_object_type(project: h5py.Group, type_uid: str) -> dict:
     """Resolve stored type attributes via ``H5Reader.fetch_type``, or a registered type.
 
-    Keys follow geoh5py's attribute names (``uid``, ``name``, ...).
+    ``project`` is the open HDF5 project group and ``type_uid`` identifies the
+    object type. Keys follow geoh5py's attribute names (``uid``, ``name``, ...).
+    Missing stored type records produce a warning and use the registered type
+    or retain the unknown UID as the type name.
     """
     location = f"Types/Object types/{{{type_uid}}}"
     if location in project:
@@ -450,6 +464,11 @@ def read_hierarchy(project: h5py.Group) -> tuple[float, list[HierarchyNode]]:
     must match the flat index when present. Hierarchy-only entities are supported.
     Multiple parents and cycles are rejected. No geometry, channel values, or
     display XML is read.
+
+    ``project`` is the open HDF5 project group. The result is the format
+    version and discovery records in depth-first order; their handles remain
+    valid only while the source file is open. Use ``snapshot_hierarchy`` to
+    detach the records.
     """
     try:
         version = float(project.attrs["Version"])
@@ -527,6 +546,16 @@ def read_workspace_hierarchy(workspace_path: str | Path) -> WorkspaceHierarchy:
     conversion. Only hierarchy links, entity/type attributes, concatenated
     attribute JSON, and Visual Parameters XML are read; geometry and values
     are not. The file is opened read-only and closed before returning.
+
+    Parameters
+    ----------
+    workspace_path : str or pathlib.Path
+        Existing geoh5 file to inspect.
+
+    Returns
+    -------
+    WorkspaceHierarchy
+        Detached native hierarchy, including unsupported objects and groups.
 
     Raises
     ------
