@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+from typing import Literal
 
 import pyvista
 from geoh5py.workspace.workspace import Workspace
@@ -11,11 +13,19 @@ from ..converters.arrays import (
     DEFAULT_COMPRESSION,
     _ordinary_referenced_metadata,
     _referenced_grid_metadata,
+    _validate_complex_arrays,
 )
-from ..converters.dispatch import vtkwrap
+from ..converters.dispatch import (
+    _resolve_vtk_converter,
+    _validate_mixed_cell_policy,
+    vtkwrap,
+)
 from ..converters.metadata import _read_user_dict
 
 __all__ = ("vtk_to_entities", "write_geoh5")
+
+_LOGGER = logging.getLogger(__name__)
+
 
 def vtk_to_entities(
     data: list[pyvista.DataSet] | pyvista.MultiBlock | pyvista.DataSet,
@@ -45,7 +55,7 @@ def _get_entity_name(
     if "gh5_name" in user_dict:
         return user_dict["gh5_name"]
     name = f"{item.__class__.__name__}_{index}"
-    print(f"Object name not found. Using default name: {name}")
+    _LOGGER.warning("Object name not found. Using default name: %s", name)
     return name
 
 
@@ -55,12 +65,14 @@ def write_geoh5(
     entity_name: str | None = None,
     *,
     compression: int = DEFAULT_COMPRESSION,
+    mixed_cell_policy: Literal["reject", "first"] = "reject",
 ) -> None:
     """Add supported PyVista datasets to a new or existing geoh5 workspace.
 
     Float32 coordinates retain their existing values; lost precision cannot be
-    recovered by writing them as float64. For mixed-cell datasets, only cells
-    matching the first cell's type are exported.
+    recovered by writing them as float64. Mixed-cell datasets are rejected
+    unless ``mixed_cell_policy="first"`` explicitly selects only cells
+    matching the first cell's type.
 
     ``data`` may be a dataset, a list, or a MultiBlock; nested MultiBlocks are
     flattened. ``entity_name`` overrides dataset names when supplied.
@@ -74,6 +86,7 @@ def write_geoh5(
     """
     if type(compression) is not int or not 0 <= compression <= 9:
         raise ValueError("compression must be an integer from 0 to 9.")
+    _validate_mixed_cell_policy(mixed_cell_policy)
     data_list = vtk_to_entities(data)
     if any(_read_user_dict(item).get("geoh5", {}).get("drillhole", {}).get("role")
            in ("collar", "trace", "intervals", "points") for item in data_list):
@@ -82,6 +95,8 @@ def write_geoh5(
             "representation to export line geometry as curves."
         )
     for item in data_list:
+        _validate_complex_arrays(item)
+        _resolve_vtk_converter(item, mixed_cell_policy)
         cell_type = item.get_cell(0).type.name if item.n_cells else ""
         if cell_type in ("VOXEL", "HEXAHEDRON"):
             _referenced_grid_metadata(item)
@@ -89,10 +104,13 @@ def write_geoh5(
             _ordinary_referenced_metadata(item, surface=cell_type == "TRIANGLE")
     workspace_exists = Path(workspace_path).exists()
     status = "exists. Adding data." if workspace_exists else "Creating new workspace."
-    print(f"Workspace {workspace_path} {status}")
+    _LOGGER.info("Workspace %s %s", workspace_path, status)
     with Workspace(workspace_path) if workspace_exists else Workspace.create(
         workspace_path
     ) as wp:
         for index, item in enumerate(data_list):
             name = _get_entity_name(item, index, entity_name)
-            vtkwrap(data=item, workspace_path=wp, name=name, compression=compression)
+            vtkwrap(
+                data=item, workspace_path=wp, name=name, compression=compression,
+                mixed_cell_policy=mixed_cell_policy,
+            )

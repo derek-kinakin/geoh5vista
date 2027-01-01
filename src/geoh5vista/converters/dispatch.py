@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from importlib import import_module
 from typing import Literal
 
@@ -138,18 +139,21 @@ def vtkwrap(
         name: str | None = None,
         *,
         compression: int = DEFAULT_COMPRESSION,
+        mixed_cell_policy: Literal["reject", "first"] = "reject",
 ) -> ObjectBase | None:
     """Convert a supported PyVista dataset to a geoh5 entity.
 
     The entity is added to the caller-owned open ``workspace_path`` workspace.
-    Use ``write_geoh5`` for file paths. Mixed-cell datasets export only cells
-    of the first cell's type.
+    Use ``write_geoh5`` for file paths. Mixed-cell datasets are rejected by
+    default. Set ``mixed_cell_policy="first"`` to retain only cells matching
+    the first cell's type.
     ``None`` is returned unchanged. Drillhole composites are not supported.
 
     Unsupported dataset and cell types raise ``RuntimeError``; errors from the
     selected converter propagate to the caller. Complex point and cell arrays
     are rejected before any mixed-cell filtering.
     """
+    _validate_mixed_cell_policy(mixed_cell_policy)
     if data is None:
         return None
     if not isinstance(workspace_path, Workspace):
@@ -161,9 +165,8 @@ def vtkwrap(
         raise ValueError("Drillhole composite export is not supported.")
     _validate_complex_arrays(data)
     _object_metadata(data)
-    if isinstance(data, pyvista.PointSet):
-        key = "PointSet"
-    else:
+    converter = _resolve_vtk_converter(data, mixed_cell_policy)
+    if not isinstance(data, pyvista.PointSet):
         cell_type = data.get_cell(0).type
         if len(data.distinct_cell_types) > 1:
             original = data
@@ -178,12 +181,36 @@ def vtkwrap(
                     pass_pointid=False, pass_cellid=False, algorithm="dataset_surface",
                 )
             _validate_object_arrays_preserved(original, data)
-        key = f"{data.__class__.__name__}_{cell_type.name}"
+    return converter(data, workspace_path, name=name, compression=compression)
+
+
+def _validate_mixed_cell_policy(policy: str) -> None:
+    if policy not in ("reject", "first"):
+        raise ValueError("mixed_cell_policy must be 'reject' or 'first'.")
+
+
+def _reject_mixed_cell_types(data: pyvista.DataSet, policy: str) -> None:
+    if policy == "reject" and len(data.distinct_cell_types) > 1:
+        raise ValueError(
+            "Mixed-cell datasets cannot be exported without dropping cells; "
+            "set mixed_cell_policy='first' to explicitly export only the first cell type."
+        )
+
+
+def _resolve_vtk_converter(
+    data: pyvista.DataSet, mixed_cell_policy: str,
+) -> Callable[..., ObjectBase | None]:
+    _reject_mixed_cell_types(data, mixed_cell_policy)
+    if isinstance(data, pyvista.PointSet):
+        key = "PointSet"
+    else:
+        if not data.n_cells:
+            raise RuntimeError(f"Data of type ({data.__class__.__name__}) has no cells.")
+        key = f"{data.__class__.__name__}_{data.get_cell(0).type.name}"
     try:
-        converter = VTKWRAPPERS[key]
+        return VTKWRAPPERS[key]
     except KeyError:
         raise RuntimeError(f"Data of type ({key}) is not currently supported.") from None
-    return converter(data, workspace_path, name=name, compression=compression)
 
 
 VTKWRAPPERS = {

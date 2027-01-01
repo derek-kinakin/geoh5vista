@@ -193,7 +193,10 @@ def test_object_arrays_survive_internal_vtk_filtering(tmp_path: Path, kind: str)
     }}}
     original = mesh.copy(deep=True)
     target = tmp_path / "target.geoh5"
-    write_geoh5(mesh, target, entity_name="copy")
+    write_geoh5(
+        mesh, target, entity_name="copy",
+        mixed_cell_policy="first" if kind == "mixed" else "reject",
+    )
     _assert_mesh_unchanged(mesh, original)
     with Workspace(target, mode="r") as ws:
         data = ws.get_entity("copy")[0].get_data("value")[0]
@@ -369,11 +372,28 @@ def test_write_preserves_serialized_user_metadata_without_modifying_input(tmp_pa
 def test_failed_write_does_not_modify_input(tmp_path: Path):
     mesh = pyvista.PolyData(UTM_VERTICES[:4], faces=[4, 0, 1, 2, 3])
     original = mesh.copy(deep=True)
+    path = tmp_path / "out.geoh5"
 
     with pytest.raises(RuntimeError, match="not currently supported"):
-        write_geoh5(mesh, tmp_path / "out.geoh5")
+        write_geoh5(mesh, path)
 
     _assert_mesh_unchanged(mesh, original)
+    assert not path.exists()
+
+
+def test_write_geoh5_preflights_unsupported_type_before_batch_writes(tmp_path: Path):
+    valid = pyvista.PointSet(np.array([[0., 0., 0.]]))
+    valid.user_dict["gh5_name"] = "valid"
+    unsupported = pyvista.PolyData(
+        np.array([[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.]]),
+        faces=[4, 0, 1, 2, 3],
+    )
+    path = tmp_path / "batch.geoh5"
+
+    with pytest.raises(RuntimeError, match="PolyData_QUAD"):
+        write_geoh5([valid, unsupported], path)
+
+    assert not path.exists()
 
 
 @pytest.mark.parametrize("tolerance", [0.0, -1.0, float("inf"), float("nan")])
@@ -717,6 +737,46 @@ def test_mixed_cells_reject_complex_data_before_filtering(tmp_path):
     if path.exists():
         with Workspace(path, mode="r") as ws:
             assert ws.get_entity("invalid") == [None]
+
+
+def test_vtkwrap_rejects_mixed_cells_without_creating_entity(tmp_path: Path):
+    mesh = pyvista.PolyData(np.array([[0., 0., 0.], [1., 0., 0.], [2., 0., 0.]]))
+    mesh.lines = np.array([3, 0, 1, 2])
+    mesh.user_dict["gh5_name"] = "mixed"
+
+    with Workspace.create(tmp_path / "direct.geoh5") as ws:
+        with pytest.raises(ValueError, match="Mixed-cell datasets"):
+            vtkwrap(mesh, ws)
+        assert ws.get_entity("mixed") == [None]
+        selected = vtkwrap(mesh, ws, name="mixed", mixed_cell_policy="first")
+        assert selected is not None
+        assert selected.name == "mixed"
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_write_geoh5_preflights_mixed_cells_before_workspace_changes(
+    tmp_path: Path, existing: bool,
+):
+    path = tmp_path / "mixed.geoh5"
+    if existing:
+        with Workspace.create(path) as ws:
+            Points.create(ws, name="seed", vertices=[[0., 0., 0.]])
+    valid = pyvista.PointSet(np.array([[5., 0., 0.]]))
+    valid.user_dict["gh5_name"] = "valid"
+    mixed = pyvista.PolyData(np.array([[0., 0., 0.], [1., 0., 0.], [2., 0., 0.]]))
+    mixed.lines = np.array([3, 0, 1, 2])
+    mixed.user_dict["gh5_name"] = "mixed"
+
+    with pytest.raises(ValueError, match="Mixed-cell datasets"):
+        write_geoh5([valid, mixed], path)
+
+    if not existing:
+        assert not path.exists()
+    else:
+        with Workspace(path, mode="r") as ws:
+            assert ws.get_entity("seed")[0] is not None
+            assert ws.get_entity("valid") == [None]
+            assert ws.get_entity("mixed") == [None]
 
 
 def test_float_validation_checks_large_arrays_after_first_chunk(tmp_path: Path):
@@ -1100,7 +1160,7 @@ def test_write_geoh5_mixed_cells_preserve_precision_and_selection(tmp_path: Path
     original = mesh.copy(deep=True)
     path = tmp_path / "mixed.geoh5"
 
-    write_geoh5(mesh, path)
+    write_geoh5(mesh, path, mixed_cell_policy="first")
 
     with Workspace(path, mode="r") as ws:
         entity = ws.get_entity("selected")[0]
@@ -1231,10 +1291,18 @@ def test_write_geoh5_keeps_blocks_with_duplicate_names(tmp_path: Path, nested):
     assert written == [0.0, 5.0]
 
 
-def test_write_geoh5_numbers_identical_unnamed_objects_by_position(tmp_path: Path):
+def test_write_geoh5_numbers_identical_unnamed_objects_by_position(
+    tmp_path: Path, caplog, capsys,
+):
     path = tmp_path / "unnamed.geoh5"
 
-    write_geoh5([pyvista.PolyData(VERTICES), pyvista.PolyData(VERTICES)], path)
+    with caplog.at_level("INFO"):
+        write_geoh5([pyvista.PolyData(VERTICES), pyvista.PolyData(VERTICES)], path)
+
+    assert capsys.readouterr().out == ""
+    assert "Creating new workspace" in caplog.text
+    assert "Using default name: PolyData_0" in caplog.text
+    assert "Using default name: PolyData_1" in caplog.text
 
     with Workspace(path, mode="r") as ws:
         assert {entity.name for entity in ws.objects} == {"PolyData_0", "PolyData_1"}
@@ -1295,7 +1363,7 @@ def test_vtkwrap_preserves_precision_and_existing_id_arrays(tmp_path: Path):
     path = tmp_path / "direct.geoh5"
 
     with Workspace.create(path) as ws:
-        vtkwrap(mesh, ws, name="direct")
+        vtkwrap(mesh, ws, name="direct", mixed_cell_policy="first")
 
     with Workspace(path, mode="r") as ws:
         entity = ws.get_entity("direct")[0]

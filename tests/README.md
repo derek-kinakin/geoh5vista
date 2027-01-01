@@ -60,6 +60,9 @@ Points tests reject vertex-cell and polyvertex-cell data before export while
 checking that explicit point-data conversion remains readable.
 Slicer tests cover large-coordinate positions across direct, full, selective
 and VTP-persisted reads, as well as invalid or extreme normals.
+Mixed-cell and unsupported-type export tests verify preflight rejection before
+target mutation and exercise first-cell-type filtering only through explicit
+opt-in.
 Grid tests cover ambiguous Grid2D vertex channels and require the dedicated
 BlockModel array writer to preserve cell ordering, including reversed axes and
 mismatched geometry on existing models.

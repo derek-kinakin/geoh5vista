@@ -90,8 +90,11 @@ nesting are distinct; drillhole components are generated representations.
   must be tested independently of array values.
 - Writes add entities one at a time and are not transactional. A failed
   conversion can leave earlier entities in the output; do not assume that a
-  failed call rolls back. Mixed-cell exports intentionally keep only the first
-  cell type. Both limitations require particular care in calling applications.
+  failed call rolls back. Mixed-cell inputs are preflighted and rejected by
+  default; `mixed_cell_policy="first"` explicitly opts into dropping other cell
+  types. Unsupported dataset/cell types are also rejected during batch
+  preflight, before opening the destination. Other conversion failures can
+  still leave earlier entities in the output.
 - `vtkwrap` adds an entity to a caller-owned open geoh5py `Workspace` and
   returns the entity; it does not open or close workspaces. Use `write_geoh5`
   when the destination is a file path.

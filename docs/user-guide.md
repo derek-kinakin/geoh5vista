@@ -89,7 +89,9 @@ New geometry and data are gzip-compressed at level 2. Pass `compression=`
 write more slowly and can give smaller files.
 
 Coordinate values are preserved at their input precision. Mixed-cell datasets
-export only cells matching the first cell's type. See
+are rejected by default to avoid silently dropping cells. To explicitly export
+only cells matching the first cell's type, pass `mixed_cell_policy="first"`.
+See
 [writing and coordinate precision](conversion-reference.md#writing-and-coordinate-precision)
 and the [supported-entity table](conversion-reference.md#current-status-of-supported-geoh5-entities)
 before exporting.

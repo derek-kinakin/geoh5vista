@@ -177,7 +177,10 @@ def test_points_export_rejects_vertex_cell_data_without_mutation(tmp_path: Path,
     target = tmp_path / "target.geoh5"
 
     with pytest.raises(ValueError, match="Points cannot preserve cell data"):
-        write_geoh5(mesh, target, entity_name="invalid")
+        write_geoh5(
+            mesh, target, entity_name="invalid",
+            mixed_cell_policy="first" if topology == "mixed" else "reject",
+        )
 
     with Workspace(target, mode="r") as ws:
         assert ws.get_entity("invalid") == [None]

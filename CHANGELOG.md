@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Reject mixed-cell exports before writing by default; first-cell-type
+  filtering now requires `mixed_cell_policy="first"`.
+- Preflight unsupported dataset and cell types before opening the output
+  workspace.
+- Route file-writer status and fallback-name messages through Python logging
+  instead of printing to stdout.
 - Preserve Slicer plane positions at large coordinates and reject invalid
   positions or normals explicitly.
 - Correct `vtkwrap`'s workspace contract: file paths are not supported;
