@@ -93,8 +93,9 @@ nesting are distinct; drillhole components are generated representations.
   failed call rolls back. Mixed-cell inputs are preflighted and rejected by
   default; `mixed_cell_policy="first"` explicitly opts into dropping other cell
   types. Unsupported dataset/cell types are also rejected during batch
-  preflight, before opening the destination. Other conversion failures can
-  still leave earlier entities in the output.
+  preflight, as are invalid export arrays and unsupported point/cell
+  associations. These checks run before opening the destination. Other
+  conversion failures can still leave earlier entities in the output.
 - `vtkwrap` adds an entity to a caller-owned open geoh5py `Workspace` and
   returns the entity; it does not open or close workspaces. Use `write_geoh5`
   when the destination is a file path.

@@ -396,6 +396,32 @@ def test_write_geoh5_preflights_unsupported_type_before_batch_writes(tmp_path: P
     assert not path.exists()
 
 
+@pytest.mark.parametrize("kind", ["points", "grid2d", "blockmodel"])
+def test_write_geoh5_preflights_unsupported_array_association_in_batch(
+    tmp_path: Path, kind: str,
+):
+    valid = pyvista.PointSet(np.array([[0., 0., 0.]]))
+    invalid = (
+        pyvista.PolyData(
+            np.array([[0., 0., 0.]]), verts=np.array([1, 0]),
+        )
+        if kind == "points"
+        else pyvista.ImageData(dimensions=(2, 2, 1) if kind == "grid2d" else (2, 2, 2))
+    )
+    if kind == "points":
+        invalid.cell_data["invalid"] = [1]
+        message = "Points cannot preserve cell data"
+    else:
+        invalid.point_data["invalid"] = np.ones(invalid.n_points)
+        message = "cannot store point data"
+    path = tmp_path / f"{kind}.geoh5"
+
+    with pytest.raises(ValueError, match=message):
+        write_geoh5([valid, invalid], path)
+
+    assert not path.exists()
+
+
 @pytest.mark.parametrize("tolerance", [0.0, -1.0, float("inf"), float("nan")])
 def test_full_reader_rejects_invalid_curve_tolerance(tmp_path: Path, tolerance: float):
     path = tmp_path / "points.geoh5"

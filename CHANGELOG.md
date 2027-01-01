@@ -5,7 +5,8 @@
 - Reject mixed-cell exports before writing by default; first-cell-type
   filtering now requires `mixed_cell_policy="first"`.
 - Preflight unsupported dataset and cell types before opening the output
-  workspace.
+  workspace; validate exportable array values and supported point/cell
+  associations before batch writes.
 - Route file-writer status and fallback-name messages through Python logging
   instead of printing to stdout.
 - Preserve Slicer plane positions at large coordinates and reject invalid

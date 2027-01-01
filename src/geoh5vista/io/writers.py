@@ -14,13 +14,20 @@ from ..converters.arrays import (
     _ordinary_referenced_metadata,
     _referenced_grid_metadata,
     _validate_complex_arrays,
+    _validate_export_arrays,
+    _validate_grid2d_point_data,
+    _validate_points_cell_data,
 )
+from ..converters.blockmodel import vtk_to_blockmodel
 from ..converters.dispatch import (
     _resolve_vtk_converter,
     _validate_mixed_cell_policy,
     vtkwrap,
 )
+from ..converters.grid2d import vtk_to_grid2d
 from ..converters.metadata import _read_user_dict
+from ..converters.points import vtk_to_points
+from ..converters.surface import vtk_to_surface
 
 __all__ = ("vtk_to_entities", "write_geoh5")
 
@@ -96,12 +103,25 @@ def write_geoh5(
         )
     for item in data_list:
         _validate_complex_arrays(item)
-        _resolve_vtk_converter(item, mixed_cell_policy)
+        converter = _resolve_vtk_converter(item, mixed_cell_policy)
         cell_type = item.get_cell(0).type.name if item.n_cells else ""
         if cell_type in ("VOXEL", "HEXAHEDRON"):
-            _referenced_grid_metadata(item)
+            referenced = _referenced_grid_metadata(item)
+            if converter is vtk_to_blockmodel and item.point_data:
+                raise ValueError(
+                    "BlockModel cannot store point data; convert point arrays to cell "
+                    "data before export."
+                )
+            _validate_export_arrays(item, referenced, cell_only=True)
         else:
-            _ordinary_referenced_metadata(item, surface=cell_type == "TRIANGLE")
+            referenced = _ordinary_referenced_metadata(
+                item, surface=converter is vtk_to_surface,
+            )
+            if converter is vtk_to_points:
+                _validate_points_cell_data(item)
+            elif converter is vtk_to_grid2d:
+                _validate_grid2d_point_data(item)
+            _validate_export_arrays(item, referenced)
     workspace_exists = Path(workspace_path).exists()
     status = "exists. Adding data." if workspace_exists else "Creating new workspace."
     _LOGGER.info("Workspace %s %s", workspace_path, status)
