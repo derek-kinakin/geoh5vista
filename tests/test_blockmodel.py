@@ -136,6 +136,14 @@ def test_existing_uniform_blockmodel_preserves_reversed_image_arrays(tmp_path):
     )
     values = np.arange(mesh.n_cells, dtype=np.int32)
     mesh.cell_data["values"] = values
+    mesh.cell_data["vector"] = np.column_stack((values, values + 100))
+    colours = np.column_stack((values, values + 20, values + 40, values + 60)).astype(np.uint8)
+    mesh.cell_data["colour"] = colours
+    mesh.cell_data["rock"] = values % 3
+    mesh.user_dict["geoh5"] = {"schema_version": 1, "arrays": {"rock": {
+        "name": "rock", "association": "CELL", "vtk_association": "cell",
+        "primitive_type": "REFERENCED", "value_map": {"0": "Unknown", "1": "A", "2": "B"},
+    }}}
     with Workspace.create(path) as ws:
         target = BlockModel.create(
             ws, name="model", u_cell_delimiters=np.arange(3.),
@@ -145,6 +153,13 @@ def test_existing_uniform_blockmodel_preserves_reversed_image_arrays(tmp_path):
     restored = read_geoh5(path)["model"]
     expected = values.reshape((2, 3, 2), order="F")[::-1, ::-1, :].flatten(order="F")
     np.testing.assert_array_equal(restored.cell_data["values"], expected)
+    np.testing.assert_array_equal(restored.cell_data["vector_0"], expected)
+    np.testing.assert_array_equal(restored.cell_data["vector_1"], expected + 100)
+    np.testing.assert_array_equal(restored.cell_data["colour"], colours[expected])
+    np.testing.assert_array_equal(restored.cell_data["rock"], expected % 3)
+    assert restored.user_dict["geoh5"]["arrays"]["rock"]["value_map"] == {
+        "0": "Unknown", "1": "A", "2": "B",
+    }
 
 
 @pytest.mark.parametrize(

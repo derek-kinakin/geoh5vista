@@ -1124,33 +1124,31 @@ def add_grid_data_to_geoh5(
         if name in derived_labels:
             continue
         values = np.asarray(data.cell_data[name])
-        if name in referenced:
-            values_vtk = values.reshape((n_u, n_v, n_z), order="F")
-            values_vtk = np.flip(values_vtk, axis=reversed_axes)
-            values_geoh5 = values_vtk.transpose(1, 0, 2).flatten(order="C")
-            output.add_data(
-                {name: {
-                    "type": "REFERENCED",
-                    "association": "CELL",
-                    "values": values_geoh5,
-                    "value_map": {int(k): v for k, v in referenced[name]["value_map"].items()},
-                }},
-                compression=compression,
-            )
-            continue
-        if _is_colour_array(values, output):
+        if name not in referenced and _is_colour_array(values, output):
             # Reorder rows from VTK's F-order to geoh5py grid cell ordering (C-order)
             order = np.arange(values.shape[0]).reshape((n_u, n_v, n_z), order="F")
             order = np.flip(order, axis=reversed_axes)
             order = order.transpose(1, 0, 2).flatten(order="C")
             _add_array_to_geoh5(output, name, values[order], "CELL", compression)
             continue
-        for component_name, component in _split_components(name, values):
+        components = [(name, values)] if name in referenced else _split_components(name, values)
+        for component_name, component in components:
             # Order data values to match the geoh5py grid cell ordering (C-order) from VTK's F-order
             values_vtk = component.reshape((n_u, n_v, n_z), order="F")
             values_vtk = np.flip(values_vtk, axis=reversed_axes)
             values_geoh5 = values_vtk.transpose(1, 0, 2).flatten(order="C")
-            _add_array_to_geoh5(output, component_name, values_geoh5, "CELL", compression)
+            if name in referenced:
+                output.add_data(
+                    {name: {
+                        "type": "REFERENCED",
+                        "association": "CELL",
+                        "values": values_geoh5,
+                        "value_map": {int(k): v for k, v in referenced[name]["value_map"].items()},
+                    }},
+                    compression=compression,
+                )
+            else:
+                _add_array_to_geoh5(output, component_name, values_geoh5, "CELL", compression)
 
     _add_object_to_geoh5(output, data, object_arrays, compression)
     return output
