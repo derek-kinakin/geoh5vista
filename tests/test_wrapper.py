@@ -15,6 +15,7 @@ from geoh5py.objects.surface import Surface
 from geoh5py.shared import FLOAT_NDV
 from geoh5py.workspace import Workspace
 
+from geoh5vista.converters import arrays, curve, dispatch
 from geoh5vista.converters.dispatch import VTKWRAPPERS, entities_to_vtk, geoh5wrap, vtkwrap
 from geoh5vista.io.readers import read_geoh5
 from geoh5vista.io.selective import read_geoh5_entities
@@ -202,6 +203,75 @@ def test_object_arrays_survive_internal_vtk_filtering(tmp_path: Path, kind: str)
         data = ws.get_entity("copy")[0].get_data("value")[0]
         assert data.association.name == "OBJECT"
         np.testing.assert_array_equal(data.values, [42.])
+
+
+@pytest.mark.parametrize("kind", ["mixed", "polyline"])
+def test_direct_export_rejects_object_array_changed_by_filter(tmp_path: Path, monkeypatch, kind):
+    points = np.array([[0., 0., 0.], [1., 0., 0.], [2., 0., 0.]])
+    mesh = pyvista.PolyData(points, lines=[3, 0, 1, 2])
+    mesh.field_data["value"] = np.array([42.])
+    mesh.user_dict["geoh5"] = {"schema_version": 1, "object_arrays": {"value": {
+        "name": "value", "association": "OBJECT", "primitive_type": "FLOAT",
+    }}}
+    if kind == "mixed":
+        mesh.verts = [1, 0]
+        extract = pyvista.UnstructuredGrid.extract_cells
+
+        def changed_extract(data, *args, **kwargs):
+            result = extract(data, *args, **kwargs).copy(deep=True)
+            result.field_data["value"] = np.array([43.])
+            return result
+
+        monkeypatch.setattr(pyvista.UnstructuredGrid, "extract_cells", changed_extract)
+    else:
+        split = curve._line_segments
+
+        def changed_split(data):
+            result = split(data).copy(deep=True)
+            result.field_data["value"] = np.array([43.])
+            return result
+
+        monkeypatch.setattr(curve, "_line_segments", changed_split)
+
+    original = mesh.copy(deep=True)
+    with Workspace.create(tmp_path / "out.geoh5") as ws:
+        with pytest.raises(ValueError, match=r"Object field array 'value' changed"):
+            if kind == "mixed":
+                vtkwrap(mesh, ws, name="model", mixed_cell_policy="first")
+            else:
+                curve.vtk_to_curve(mesh, ws, "model")
+        assert ws.get_entity("model") == [None]
+    _assert_mesh_unchanged(mesh, original)
+
+
+@pytest.mark.parametrize("kind", ["points", "blockmodel"])
+def test_object_metadata_validation_is_not_repeated_within_export_stages(
+    tmp_path: Path, monkeypatch, kind: str,
+):
+    mesh = _roundtrip_mesh(kind)
+    mesh.field_data["value"] = np.array([42.])
+    mesh.user_dict["geoh5"] = {"schema_version": 1, "object_arrays": {"value": {
+        "name": "value", "association": "OBJECT", "primitive_type": "FLOAT",
+    }}}
+    original = mesh.copy(deep=True)
+    validate = arrays._object_metadata
+    calls = []
+
+    def count_validations(data):
+        calls.append(data)
+        return validate(data)
+
+    monkeypatch.setattr(arrays, "_object_metadata", count_validations)
+    monkeypatch.setattr(dispatch, "_object_metadata", count_validations)
+
+    path = tmp_path / "out.geoh5"
+    write_geoh5(mesh, path, entity_name="model")
+
+    assert len(calls) <= 4
+    _assert_mesh_unchanged(mesh, original)
+    with Workspace(path, mode="r") as ws:
+        obj = ws.get_entity("model")[0]
+        np.testing.assert_array_equal(obj.get_data("value")[0].values, [42.])
 
 
 @pytest.mark.parametrize("invalid", ["missing", "complex", "overflow"])
@@ -396,11 +466,13 @@ def test_write_geoh5_preflights_unsupported_type_before_batch_writes(tmp_path: P
     assert not path.exists()
 
 
-@pytest.mark.parametrize("kind", ["points", "grid2d", "blockmodel"])
+@pytest.mark.parametrize("kind", ["points", "grid2d", "blockmodel", "structured"])
+@pytest.mark.parametrize("existing", [False, True])
 def test_write_geoh5_preflights_unsupported_array_association_in_batch(
-    tmp_path: Path, kind: str,
+    tmp_path: Path, kind: str, existing: bool,
 ):
     valid = pyvista.PointSet(np.array([[0., 0., 0.]]))
+    valid.user_dict["gh5_name"] = "valid"
     invalid = (
         pyvista.PolyData(
             np.array([[0., 0., 0.]]), verts=np.array([1, 0]),
@@ -408,6 +480,8 @@ def test_write_geoh5_preflights_unsupported_array_association_in_batch(
         if kind == "points"
         else pyvista.ImageData(dimensions=(2, 2, 1) if kind == "grid2d" else (2, 2, 2))
     )
+    if kind == "structured":
+        invalid = invalid.cast_to_structured_grid()
     if kind == "points":
         invalid.cell_data["invalid"] = [1]
         message = "Points cannot preserve cell data"
@@ -415,11 +489,19 @@ def test_write_geoh5_preflights_unsupported_array_association_in_batch(
         invalid.point_data["invalid"] = np.ones(invalid.n_points)
         message = "cannot store point data"
     path = tmp_path / f"{kind}.geoh5"
+    if existing:
+        with Workspace.create(path) as ws:
+            Points.create(ws, name="seed", vertices=[[0., 0., 0.]])
 
     with pytest.raises(ValueError, match=message):
         write_geoh5([valid, invalid], path)
 
-    assert not path.exists()
+    if existing:
+        with Workspace(path, mode="r") as ws:
+            assert ws.get_entity("seed")[0] is not None
+            assert ws.get_entity("valid") == [None]
+    else:
+        assert not path.exists()
 
 
 @pytest.mark.parametrize("tolerance", [0.0, -1.0, float("inf"), float("nan")])
@@ -753,16 +835,72 @@ def test_export_rejects_complex_observations_before_creating_entity(
             assert ws.get_entity("invalid") == [None]
 
 
-def test_mixed_cells_reject_complex_data_before_filtering(tmp_path):
+@pytest.mark.parametrize("association", ["point_data", "cell_data"])
+@pytest.mark.parametrize("policy", ["reject", "first"])
+@pytest.mark.parametrize("pathway", ["writer", "dispatch"])
+def test_mixed_cells_reject_complex_data_before_filtering(
+    tmp_path, association, policy, pathway,
+):
     mesh = pyvista.PolyData(np.array([[0., 0., 0.], [1., 0., 0.], [2., 0., 0.]]))
     mesh.lines = np.array([3, 0, 1, 2])
-    mesh.point_data["complex"] = np.array([1 + 2j, 3 + 4j, 5 + 6j])
+    count = mesh.n_points if association == "point_data" else mesh.n_cells
+    getattr(mesh, association)["complex"] = np.full(count, 1 + 2j)
     path = tmp_path / "mixed.geoh5"
-    with pytest.raises(ValueError, match=r"complex.*complex"):
-        write_geoh5(mesh, path, entity_name="invalid")
-    if path.exists():
-        with Workspace(path, mode="r") as ws:
+    if pathway == "writer":
+        with pytest.raises(ValueError, match=r"complex.*complex"):
+            write_geoh5(mesh, path, entity_name="invalid", mixed_cell_policy=policy)
+        assert not path.exists()
+    else:
+        with Workspace.create(path) as ws:
+            with pytest.raises(ValueError, match=r"complex.*complex"):
+                vtkwrap(mesh, ws, name="invalid", mixed_cell_policy=policy)
             assert ws.get_entity("invalid") == [None]
+
+
+@pytest.mark.parametrize("policy", ["reject", "first"])
+def test_vtkwrap_checks_distinct_cell_types_once(tmp_path: Path, monkeypatch, policy):
+    mesh = pyvista.ImageData(dimensions=(2, 2, 2))
+    getter = pyvista.DataSet.distinct_cell_types.fget
+    calls = []
+
+    def count_cell_types(data):
+        if data is mesh:
+            calls.append(data)
+        return getter(data)
+
+    def convert(data, workspace, *, name, compression):
+        assert data is mesh
+        return None
+
+    monkeypatch.setattr(pyvista.DataSet, "distinct_cell_types", property(count_cell_types))
+    monkeypatch.setitem(VTKWRAPPERS, "ImageData_VOXEL", convert)
+    with Workspace.create(tmp_path / "out.geoh5") as ws:
+        vtkwrap(mesh, ws, name="model", mixed_cell_policy=policy)
+
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_write_geoh5_preflights_complex_arrays_before_batch_writes(tmp_path, existing):
+    path = tmp_path / "complex.geoh5"
+    if existing:
+        with Workspace.create(path) as ws:
+            Points.create(ws, name="seed", vertices=[[0., 0., 0.]])
+    valid = pyvista.PointSet(np.array([[0., 0., 0.]]))
+    valid.user_dict["gh5_name"] = "valid"
+    mixed = pyvista.PolyData(np.array([[0., 0., 0.], [1., 0., 0.], [2., 0., 0.]]))
+    mixed.lines = np.array([3, 0, 1, 2])
+    mixed.point_data["complex"] = np.full(mixed.n_points, 1 + 2j)
+
+    with pytest.raises(ValueError, match=r"complex.*complex"):
+        write_geoh5([valid, mixed], path, mixed_cell_policy="first")
+
+    if existing:
+        with Workspace(path, mode="r") as ws:
+            assert ws.get_entity("seed")[0] is not None
+            assert ws.get_entity("valid") == [None]
+    else:
+        assert not path.exists()
 
 
 def test_vtkwrap_rejects_mixed_cells_without_creating_entity(tmp_path: Path):

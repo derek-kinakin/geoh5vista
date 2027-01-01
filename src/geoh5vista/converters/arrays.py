@@ -523,9 +523,10 @@ def _object_metadata(data: pyvista.DataSet) -> dict:
     return entries
 
 
-def _validate_object_arrays_preserved(source: pyvista.DataSet, result: pyvista.DataSet) -> None:
-    entries = _object_metadata(source)
-    if not entries:
+def _validate_object_arrays_preserved(
+    source: pyvista.DataSet, result: pyvista.DataSet, entries: dict,
+) -> None:
+    if not entries or source is result:
         return
     if _object_metadata(result) != entries:
         raise ValueError("Object-array metadata was lost during VTK conversion.")
@@ -737,8 +738,8 @@ def _validate_complex_arrays(data: pyvista.DataSet, *, cell_only: bool = False) 
 def _validate_export_arrays(
     data: pyvista.DataSet, referenced: dict, *, cell_only: bool = False,
 ) -> None:
+    """Validate observations after referenced and object metadata preflight."""
     _validate_complex_arrays(data, cell_only=cell_only)
-    _object_metadata(data)
     associations = (("cell", data.cell_data),)
     if not cell_only:
         associations = (("point", data.point_data), *associations)
@@ -816,6 +817,13 @@ def _validate_grid2d_point_data(data: pyvista.DataSet) -> None:
         )
 
 
+def _validate_blockmodel_point_data(data: pyvista.DataSet) -> None:
+    if data.point_data:
+        raise ValueError(
+            "BlockModel cannot store point data; convert point arrays to cell data before export."
+        )
+
+
 def add_data_to_geoh5(
     output: ObjectBase, data: pyvista.DataSet, *, compression: int = DEFAULT_COMPRESSION,
     _referenced: dict | None = None,
@@ -859,8 +867,9 @@ def add_data_to_geoh5(
         _validate_export_arrays(data, referenced)
     else:
         referenced = _referenced
+    object_arrays = _object_metadata(data)
     _validate_existing_output_names(
-        output, data, referenced, surface=isinstance(output, Surface),
+        output, data, referenced, object_arrays, surface=isinstance(output, Surface),
     )
     labels = {
         (entry["vtk_association"], entry["labels_array"])
@@ -884,12 +893,14 @@ def add_data_to_geoh5(
                 continue
             _add_array_to_geoh5(output, name, arrays[name], association, compression)
 
-    _add_object_to_geoh5(output, data, compression)
+    _add_object_to_geoh5(output, data, object_arrays, compression)
     return output
 
 
-def _add_object_to_geoh5(output: ObjectBase, data: pyvista.DataSet, compression: int) -> None:
-    for name, entry in _object_metadata(data).items():
+def _add_object_to_geoh5(
+    output: ObjectBase, data: pyvista.DataSet, object_arrays: dict, compression: int,
+) -> None:
+    for name, entry in object_arrays.items():
         values = np.asarray(data.field_data[name])
         if entry["primitive_type"] == "BOOLEAN":
             values = values.astype(bool)
@@ -909,7 +920,8 @@ def _ordinary_referenced_metadata(data: pyvista.DataSet, *, surface: bool = Fals
 
 
 def _output_array_names(
-    data: pyvista.DataSet, entries: dict, *, cell_only: bool = False, surface: bool = False,
+    data: pyvista.DataSet, entries: dict, object_arrays: dict, *,
+    cell_only: bool = False, surface: bool = False,
 ) -> Iterator[tuple[str, bool, str]]:
     labels = {
         (entry["vtk_association"], entry["labels_array"])
@@ -933,7 +945,7 @@ def _output_array_names(
                 output_names = [component for component, _ in _split_components(name, values)]
             for output_name in output_names:
                 yield output_name, is_ref, association
-    for entry in _object_metadata(data).values():
+    for entry in object_arrays.values():
         yield entry["name"], entry["primitive_type"] == "REFERENCED", "object"
 
 
@@ -943,7 +955,9 @@ def _validate_output_names(
     exact_names: set[tuple[str, str]] = set()
     referenced_names: set[str] = set()
     folded_names: set[str] = set()
-    names = list(_output_array_names(data, entries, cell_only=cell_only, surface=surface))
+    names = list(_output_array_names(
+        data, entries, _object_metadata(data), cell_only=cell_only, surface=surface,
+    ))
     requested_names = {name for name, _, _ in names}
     written_names: set[str] = set()
     for name, is_ref, association in names:
@@ -966,11 +980,13 @@ def _validate_output_names(
 
 
 def _validate_existing_output_names(
-    output: ObjectBase, data: pyvista.DataSet, entries: dict, *,
+    output: ObjectBase, data: pyvista.DataSet, entries: dict, object_arrays: dict, *,
     cell_only: bool = False, surface: bool = False,
 ) -> None:
     existing = {child.name for child in output.children if isinstance(child, Data)}
-    for name, _, _ in _output_array_names(data, entries, cell_only=cell_only, surface=surface):
+    for name, _, _ in _output_array_names(
+        data, entries, object_arrays, cell_only=cell_only, surface=surface,
+    ):
         if name in existing:
             raise ValueError(f"Output name {name!r} already exists.")
 
@@ -1090,10 +1106,7 @@ def add_grid_data_to_geoh5(
         If the input is not ImageData or StructuredGrid.
 
     """
-    if data.point_data:
-        raise ValueError(
-            "BlockModel cannot store point data; convert point arrays to cell data before export."
-        )
+    _validate_blockmodel_point_data(data)
     n_u, n_v, n_z = output.shape
     flipped = _blockmodel_axis_flips(output, data, validated_geometry=_validated_geometry)
     reversed_axes = tuple(axis for axis, reverse in enumerate(flipped) if reverse)
@@ -1102,7 +1115,8 @@ def add_grid_data_to_geoh5(
         _validate_export_arrays(data, referenced, cell_only=True)
     else:
         referenced = _referenced
-    _validate_existing_output_names(output, data, referenced, cell_only=True)
+    object_arrays = _object_metadata(data)
+    _validate_existing_output_names(output, data, referenced, object_arrays, cell_only=True)
     derived_labels = {
         entry["labels_array"] for entry in referenced.values() if "labels_array" in entry
     }
@@ -1138,5 +1152,5 @@ def add_grid_data_to_geoh5(
             values_geoh5 = values_vtk.transpose(1, 0, 2).flatten(order="C")
             _add_array_to_geoh5(output, component_name, values_geoh5, "CELL", compression)
 
-    _add_object_to_geoh5(output, data, compression)
+    _add_object_to_geoh5(output, data, object_arrays, compression)
     return output

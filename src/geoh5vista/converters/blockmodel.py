@@ -13,6 +13,7 @@ from .arrays import (
     DEFAULT_COMPRESSION,
     _blockmodel_geometry_tolerance,
     _referenced_grid_metadata,
+    _validate_blockmodel_point_data,
     _validate_export_arrays,
     add_data_to_vtk_grid,
     add_grid_data_to_geoh5,
@@ -455,10 +456,8 @@ def vtk_to_blockmodel(
 
 
     """
-    if isinstance(vtk, (pyvista.ImageData, pyvista.StructuredGrid)) and vtk.point_data:
-        raise ValueError(
-            "BlockModel cannot store point data; convert point arrays to cell data before export."
-        )
+    if isinstance(vtk, (pyvista.ImageData, pyvista.StructuredGrid)):
+        _validate_blockmodel_point_data(vtk)
     referenced = (
         _referenced_grid_metadata(vtk)
         if isinstance(vtk, (pyvista.ImageData, pyvista.StructuredGrid))

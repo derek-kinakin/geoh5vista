@@ -13,6 +13,7 @@ from ..converters.arrays import (
     DEFAULT_COMPRESSION,
     _ordinary_referenced_metadata,
     _referenced_grid_metadata,
+    _validate_blockmodel_point_data,
     _validate_complex_arrays,
     _validate_export_arrays,
     _validate_grid2d_point_data,
@@ -107,11 +108,8 @@ def write_geoh5(
         cell_type = item.get_cell(0).type.name if item.n_cells else ""
         if cell_type in ("VOXEL", "HEXAHEDRON"):
             referenced = _referenced_grid_metadata(item)
-            if converter is vtk_to_blockmodel and item.point_data:
-                raise ValueError(
-                    "BlockModel cannot store point data; convert point arrays to cell "
-                    "data before export."
-                )
+            if converter is vtk_to_blockmodel:
+                _validate_blockmodel_point_data(item)
             _validate_export_arrays(item, referenced, cell_only=True)
         else:
             referenced = _ordinary_referenced_metadata(

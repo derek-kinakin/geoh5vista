@@ -156,6 +156,34 @@ def test_existing_channel_name_collision_does_not_add_earlier_channels(tmp_path,
 
 
 @pytest.mark.parametrize("grid", [False, True])
+@pytest.mark.parametrize("prevalidated", [False, True])
+def test_invalid_object_array_does_not_modify_existing_entity(tmp_path, grid, prevalidated):
+    with Workspace.create(tmp_path / "existing.geoh5") as ws:
+        if grid:
+            target = BlockModel.create(
+                ws, u_cell_delimiters=np.arange(3.0),
+                v_cell_delimiters=np.arange(3.0), z_cell_delimiters=np.arange(3.0),
+            )
+            mesh = pyvista.ImageData(dimensions=(3, 3, 3))
+            arrays, convert, count = mesh.cell_data, add_grid_data_to_geoh5, mesh.n_cells
+        else:
+            target = Points.create(ws, vertices=VERTICES)
+            mesh = pyvista.PointSet(VERTICES)
+            arrays, convert, count = mesh.point_data, add_data_to_geoh5, mesh.n_points
+        arrays["good"] = np.ones(count)
+        mesh.field_data["invalid"] = np.array([1e300])
+        mesh.user_dict["geoh5"] = {"schema_version": 1, "object_arrays": {"invalid": {
+            "name": "invalid", "association": "OBJECT", "primitive_type": "FLOAT",
+        }}}
+
+        with pytest.raises(ValueError, match=r"invalid.*cannot be stored"):
+            convert(target, mesh, **({"_referenced": {}} if prevalidated else {}))
+
+        assert not target.get_data("good")
+        assert not target.get_data("invalid")
+
+
+@pytest.mark.parametrize("grid", [False, True])
 def test_float_preflight_does_not_modify_existing_entity(tmp_path, grid):
     with Workspace.create(tmp_path / "existing.geoh5") as ws:
         if grid:

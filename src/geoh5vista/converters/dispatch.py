@@ -164,23 +164,27 @@ def vtkwrap(
     ):
         raise ValueError("Drillhole composite export is not supported.")
     _validate_complex_arrays(data)
-    _object_metadata(data)
+    object_arrays = _object_metadata(data)
     converter = _resolve_vtk_converter(data, mixed_cell_policy)
-    if not isinstance(data, pyvista.PointSet):
+    # The resolver already rejects mixed cells under the default policy.
+    if (
+        mixed_cell_policy == "first"
+        and not isinstance(data, pyvista.PointSet)
+        and len(data.distinct_cell_types) > 1
+    ):
         cell_type = data.get_cell(0).type
-        if len(data.distinct_cell_types) > 1:
-            original = data
-            # extract_cells_by_type rounds PolyData points to float32.
-            is_polydata = isinstance(data, pyvista.PolyData)
-            grid = data.cast_to_unstructured_grid()
-            data = grid.extract_cells(
-                grid.celltypes == cell_type, pass_cell_ids=False, pass_point_ids=False,
+        original = data
+        # extract_cells_by_type rounds PolyData points to float32.
+        is_polydata = isinstance(data, pyvista.PolyData)
+        grid = data.cast_to_unstructured_grid()
+        data = grid.extract_cells(
+            grid.celltypes == cell_type, pass_cell_ids=False, pass_point_ids=False,
+        )
+        if is_polydata:
+            data = data.extract_surface(
+                pass_pointid=False, pass_cellid=False, algorithm="dataset_surface",
             )
-            if is_polydata:
-                data = data.extract_surface(
-                    pass_pointid=False, pass_cellid=False, algorithm="dataset_surface",
-                )
-            _validate_object_arrays_preserved(original, data)
+        _validate_object_arrays_preserved(original, data, object_arrays)
     return converter(data, workspace_path, name=name, compression=compression)
 
 
