@@ -510,6 +510,31 @@ def test_missing_surveys_and_collar_only(tmp_path):
         np.testing.assert_allclose(result["trace"].points[-1], [10.0, 20.0, 0.0], atol=2e-5)
 
 
+@pytest.mark.parametrize("version", [1.0, 2.1])
+@pytest.mark.parametrize("count", [1, 2])
+def test_merged_group_of_collar_only_holes_is_empty(tmp_path, version, count):
+    path = tmp_path / "collars.geoh5"
+    with Workspace.create(path, version=version) as ws:
+        group = DrillholeGroup.create(ws, name="group")
+        uids = [
+            str(make_hole(ws, group, f"DH-{index}", end_of_hole=None, surveys=None).uid)
+            for index in range(count)
+        ]
+        group_uid = group.uid
+        direct = drillholes_to_vtk(group, representation="merged")
+
+    full = read_geoh5(path, drillhole_representation="merged")["group"]
+    selective = read_geoh5_entities(path, group_uid, drillhole_representation="merged")[0]
+    for merged in (direct, full, selective):
+        assert isinstance(merged, pv.PolyData)
+        assert (merged.n_points, merged.n_cells) == (0, 0)
+        metadata = merged.user_dict["geoh5"]
+        assert metadata["display"]["name"] == "group"
+        holes = metadata["drillhole"]["holes"].values()
+        assert sorted(hole["source"]["uid"] for hole in holes) == sorted(uids)
+        assert all(hole["arrays"] == {} for hole in holes)
+
+
 def test_sampling_infers_extent(tmp_path):
     with Workspace.create(tmp_path / "extent.geoh5") as ws:
         hole = make_hole(
@@ -1000,3 +1025,27 @@ def test_read_group_with_indexed_fields_missing_data(tmp_path):
     names = [blocks.get_block_name(i) for i in range(len(blocks))]
     assert names == ["Holes"]
     assert "DH-01" in blocks["Holes"].keys()  # noqa: SIM118 - MultiBlock iterates blocks, not keys
+
+
+def test_merged_group_concatenates_holes_in_order(tmp_path):
+    with Workspace.create(tmp_path / "ordered.geoh5") as ws:
+        group = DrillholeGroup.create(ws)
+        for name in ("DH-01", "DH-02", "DH-03"):
+            add_tables(make_hole(ws, group, name))
+        holes = [drillhole_to_vtk(hole, representation="merged") for hole in group.children]
+        merged = drillholes_to_vtk(group, representation="merged")
+
+    np.testing.assert_array_equal(merged.points, np.vstack([hole.points for hole in holes]))
+    offsets = np.cumsum([0, *(hole.n_points for hole in holes[:-1])])
+    np.testing.assert_array_equal(
+        merged.lines.reshape(-1, 3)[:, 1:],
+        np.vstack([hole.lines.reshape(-1, 3)[:, 1:] + o for hole, o in zip(holes, offsets)]),
+    )
+    for association in ("point_data", "cell_data"):
+        expected = [getattr(hole, association) for hole in holes]
+        actual = getattr(merged, association)
+        assert set(actual.keys()) == set(expected[0].keys())
+        for name in actual:
+            np.testing.assert_array_equal(
+                actual[name], np.concatenate([arrays[name] for arrays in expected]),
+            )

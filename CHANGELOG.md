@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Keep the corrected native parent UID when a mesh from a workspace without a
+  stored `/Root` group is copied or saved.
+- Raise `TypeError` before opening the destination when `geoh5` metadata is
+  malformed or an item to write is not a PyVista dataset. Previously these
+  failed with an unrelated `AttributeError`.
+- `vtkwrap` now directs `MultiBlock` inputs to `write_geoh5`.
+- `read_geoh5` no longer keeps a second copy of integer, Boolean, colour and
+  referenced channels on Points, Curve, Surface and Grid2D objects.
+- Merging a drillhole group in which every hole has only a collar now returns an
+  empty mesh with the group's metadata instead of raising `KeyError`.
+- Merging many drillholes is faster: holes are appended in one step instead of
+  one at a time. Converted output is unchanged.
+- Block-model export no longer compares a newly created model with the grid it
+  was created from.
+- Fix `import *` from `geoh5vista.io.readers` and `geoh5vista.converters.slicer`.
+- Remove unreachable numeric cell-type keys from `VTKWRAPPERS`.
 - Reject mixed-cell exports before writing by default; first-cell-type
   filtering now requires `mixed_cell_policy="first"`.
 - Preflight unsupported dataset and cell types before opening the output

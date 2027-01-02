@@ -27,7 +27,7 @@ from .blockmodel import vtk_to_blockmodel
 from .curve import vtk_to_curve
 from .drillholes import drillhole_to_vtk, drillholes_to_vtk
 from .grid2d import vtk_to_grid2d
-from .metadata import _read_user_dict, _unique_name
+from .metadata import _is_drillhole_component, _unique_name
 from .points import vtk_to_points
 from .registry import CONVERTERS
 from .surface import vtk_to_surface
@@ -199,10 +199,12 @@ def vtkwrap(
         return None
     if not isinstance(workspace_path, Workspace):
         raise TypeError("vtkwrap requires an open Workspace; use write_geoh5 for file paths.")
-    if isinstance(data, pyvista.MultiBlock) or (
-        _read_user_dict(data).get("geoh5", {}).get("drillhole", {}).get("role")
-        in ("collar", "trace", "intervals", "points")
-    ):
+    if isinstance(data, pyvista.MultiBlock):
+        raise ValueError(  # noqa: TRY004 - established public exception type
+            "vtkwrap converts one dataset; use write_geoh5 for a MultiBlock. "
+            "Drillhole composite export is not supported."
+        )
+    if _is_drillhole_component(data):
         raise ValueError("Drillhole composite export is not supported.")
     _validate_complex_arrays(data)
     object_arrays = _object_metadata(data)
@@ -262,28 +264,17 @@ VTKWRAPPERS = {
     ## key is combination of VTK class and cell type
     ## Basic entities
     "PointSet": vtk_to_points,
-    "PolyData_1": vtk_to_points,
     "PolyData_VERTEX": vtk_to_points,
-    "PolyData_2": vtk_to_points,
     "PolyData_POLY_VERTEX": vtk_to_points,
-    "PolyData_3": vtk_to_curve,
     "PolyData_LINE": vtk_to_curve,
-    "UnstructuredGrid_3": vtk_to_curve,
     "UnstructuredGrid_LINE": vtk_to_curve,
-    "PolyData_4": vtk_to_curve,
     "PolyData_POLY_LINE": vtk_to_curve,
-    "UnstructuredGrid_4": vtk_to_curve,
     "UnstructuredGrid_POLY_LINE": vtk_to_curve,
-    "PolyData_5": vtk_to_surface,
     "PolyData_TRIANGLE": vtk_to_surface,
-    "UnstructuredGrid_5": vtk_to_surface,
     "UnstructuredGrid_TRIANGLE": vtk_to_surface,
     ## Grid entities
-    "ImageData_8": vtk_to_grid2d,
     "ImageData_PIXEL": vtk_to_grid2d,
     ## Volume entities
-    "ImageData_12": vtk_to_blockmodel,
     "ImageData_VOXEL": vtk_to_blockmodel,
-    "StructuredGrid_12": vtk_to_blockmodel,
     "StructuredGrid_HEXAHEDRON": vtk_to_blockmodel,
 }

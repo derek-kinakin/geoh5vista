@@ -19,6 +19,8 @@ REMOVED_MODULES = (
     "visibility", "wrapper",
 )
 
+SOURCE = Path(geoh5vista.__file__).parent
+
 
 @pytest.mark.parametrize("name", REMOVED_MODULES)
 def test_removed_legacy_modules_are_not_importable(name):
@@ -102,3 +104,18 @@ def test_library_modules_do_not_import_removed_modules():
             else:
                 continue
             assert not removed.intersection(imported), (str(relative), imported)
+
+
+PUBLIC_MODULES = [
+    f"geoh5vista.{path.relative_to(SOURCE).with_suffix('').as_posix().replace('/', '.')}"
+    for path in sorted(SOURCE.rglob("*.py"))
+    if not path.name.startswith("_")
+]
+
+
+@pytest.mark.parametrize("name", PUBLIC_MODULES)
+def test_public_modules_declare_importable_names(name):
+    module = import_module(name)
+
+    assert isinstance(module.__all__, tuple)
+    assert all(hasattr(module, exported) for exported in module.__all__)

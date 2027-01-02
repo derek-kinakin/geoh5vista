@@ -497,17 +497,16 @@ def read_hierarchy(project: h5py.Group) -> tuple[float, list[HierarchyNode]]:
 
         root.is_root = True
         root.entity_type, root.conversion_supported = root.type_name(version, "")
-        starts = [(root, [root.group])]
 
         result = []
-        seen = {node.uid for node, _ in starts}
-        pending = list(reversed(starts))
+        seen = {root.uid}
+        pending = [root]
         while pending:
-            parent, handles = pending.pop()
+            parent = pending.pop()
             result.append(parent)
             children: dict[str, HierarchyNode] = {}
-            for handle in handles:
-                for child in _children(project, handle, version, root.uid):
+            if parent.group is not None:
+                for child in _children(project, parent.group, version, root.uid):
                     if child.uid in children:
                         previous = children[child.uid]
                         if (
@@ -530,8 +529,7 @@ def read_hierarchy(project: h5py.Group) -> tuple[float, list[HierarchyNode]]:
                 child.entity_type, child.conversion_supported = child.type_name(
                     version, parent.entity_type,
                 )
-            for child in reversed(ordered):
-                pending.append((child, [child.group] if child.group is not None else []))
+            pending.extend(reversed(ordered))
         return version, result
     except (KeyError, ValueError, TypeError, OverflowError) as error:
         raise ValueError(f"Cannot discover hierarchy in {project.name}: {error}") from error

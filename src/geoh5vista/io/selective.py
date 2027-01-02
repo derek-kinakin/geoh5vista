@@ -34,7 +34,6 @@ from geoh5py.workspace.workspace import TYPE_UID_TO_CLASS
 from ..converters.arrays import (
     _needs_float_preservation,
     _normalize_float_byteorder,
-    _preserved_float_values,
 )
 from ..converters.dispatch import entities_to_vtk
 from ..models import WorkspaceHierarchy
@@ -388,7 +387,6 @@ def read_geoh5_entities(
             if entry.family == "object" and not entry.conversion_supported:
                 raise ValueError(f"No converter is registered for entity {uid}.")
         selected = {UUID(node.uid) for node in hierarchy.select(requested)}
-        float_values: dict[UUID, np.ndarray] = {}
         with Workspace(
             version=version, distance_unit=project.attrs.get("Distance unit", "meter"),
         ) as workspace:
@@ -481,14 +479,16 @@ def read_geoh5_entities(
                             and str(data_type.get("primitive_type", "")).upper() == "FLOAT"
                             and _needs_float_preservation(values)
                         ):
-                            float_values[child_uid] = values
-                            attrs["values"] = None
+                            native, attrs["values"] = values, None
                         else:
-                            attrs["values"] = values
-                        workspace.create_entity(
+                            native, attrs["values"] = None, values
+                        created = workspace.create_entity(
                             Data, entity=attrs, entity_type=data_type,
                             save_on_creation=False,
                         )
+                        if native is not None and created is not None:
+                            # Assigning values normally would round them to float32.
+                            created._values = created.format_length(native)
                     for attributes in property_groups.values():
                         entity.create_property_group(**attributes)
                 return entity
@@ -508,9 +508,8 @@ def read_geoh5_entities(
                     isinstance(entity, ObjectBase) and entity.parent.uid in selected_groups
                 )
             ]
-            with _preserved_float_values(float_values):
-                return entities_to_vtk(
-                    ordered, drillhole_representation=drillhole_representation,
-                    curve_tolerance=curve_tolerance,
-                    referenced_labels=referenced_labels,
-                )
+            return entities_to_vtk(
+                ordered, drillhole_representation=drillhole_representation,
+                curve_tolerance=curve_tolerance,
+                referenced_labels=referenced_labels,
+            )

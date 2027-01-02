@@ -10,9 +10,7 @@ from geoh5py.objects.slicer import Slicer
 
 from .metadata import add_entity_metadata
 
-__all__ = (
-    "slicer_to_vtk_plane"
-)
+__all__ = ("slicer_to_vtk_plane",)
 
 
 def _extract_slicer_position_orientation_from_element(

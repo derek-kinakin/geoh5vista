@@ -16,6 +16,7 @@ from geoh5vista.converters.arrays import (
     create_value_map,
     get_data_type,
     get_vtk_array_association,
+    uncached_data_reads,
 )
 from geoh5vista.converters.blockmodel import blockmodel_to_vtk
 from geoh5vista.converters.dispatch import vtkwrap
@@ -511,3 +512,27 @@ def test_restore_entity_metadata_invalid_values(tmp_path: Path, metadata, messag
         assert target.name == "target"
         assert target.visible is True
         assert target.visual_parameters is None
+
+
+def test_uncached_reads_do_not_populate_any_channel_cache(tmp_path: Path):
+    path = tmp_path / "channels.geoh5"
+    with Workspace.create(path) as ws:
+        points = Points.create(ws, name="points", vertices=VERTICES)
+        points.add_data({
+            "count": {"association": "VERTEX", "values": np.array([1, 2], dtype=np.int32)},
+            "grade": {"association": "VERTEX", "values": np.array([0.5, 1.5])},
+            "rock": {
+                "type": "referenced", "association": "VERTEX",
+                "values": np.array([1, 2]), "value_map": {1: "A", 2: "B"},
+            },
+        })
+
+    with Workspace(path, mode="r") as ws:
+        points = ws.get_entity("points")[0]
+        with uncached_data_reads():
+            mesh = points_to_vtk(points)
+        for name in ("count", "grade", "rock"):
+            assert points.get_data(name)[0]._values is None
+    np.testing.assert_array_equal(mesh.point_data["count"], [1, 2])
+    np.testing.assert_array_equal(mesh.point_data["grade"], [0.5, 1.5])
+    np.testing.assert_array_equal(mesh.point_data["rock"], [1, 2])
