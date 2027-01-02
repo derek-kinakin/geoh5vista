@@ -36,6 +36,24 @@ def _read_user_dict(data: pyvista.DataSet) -> dict:
     return dict(data.copy(deep=False).user_dict)
 
 
+def _read_geoh5_metadata(data: pyvista.DataSet) -> dict:
+    """Read the geoh5 metadata dictionary, or return an empty one if absent."""
+    metadata = _read_user_dict(data).get("geoh5")
+    if metadata is None:
+        return {}
+    if not isinstance(metadata, dict):
+        raise TypeError("geoh5 metadata must be a dictionary.")
+    return metadata
+
+
+def _is_drillhole_component(data: pyvista.DataSet) -> bool:
+    """Identify a leaf of a drillhole composite, which cannot be exported."""
+    drillhole = _read_geoh5_metadata(data).get("drillhole", {})
+    if not isinstance(drillhole, dict):
+        raise TypeError("geoh5.drillhole must be a dictionary.")
+    return drillhole.get("role") in ("collar", "trace", "intervals", "points")
+
+
 def _entity_colour(entity: ObjectBase) -> list[int]:
     """Return the object's Visual Parameters RGB colour, or black when unset."""
     visual_parameters = entity.get_data("Visual Parameters")

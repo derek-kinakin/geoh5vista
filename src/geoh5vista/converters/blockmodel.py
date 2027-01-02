@@ -11,7 +11,6 @@ from geoh5py.workspace.workspace import Workspace
 
 from .arrays import (
     DEFAULT_COMPRESSION,
-    _blockmodel_geometry_tolerance,
     _referenced_grid_metadata,
     _validate_blockmodel_point_data,
     _validate_export_arrays,
@@ -277,6 +276,11 @@ def blockmodel_to_vtk(
     return output
 
 
+def _blockmodel_geometry_tolerance(coordinate_scale: float, local_scale: float) -> float:
+    """Allow coordinate rounding and small relative lattice errors."""
+    return max(4 * np.spacing(coordinate_scale), 1e-10 * local_scale)
+
+
 def _structured_geom_to_blockmodel_args(vtk: pyvista.StructuredGrid) -> dict:
     """Recover BlockModel geometry from a rectilinear structured lattice."""
     dimensions = tuple(int(dimension) for dimension in vtk.dimensions)
@@ -481,7 +485,7 @@ def vtk_to_blockmodel(
     )
     blockmodel = add_grid_data_to_geoh5(
         blockmodel, vtk, compression=compression, _referenced=referenced,
-        _validated_geometry=True,
+        _created_from_data=True,
     )
     blockmodel = restore_entity_metadata(
         blockmodel, vtk, name=blockmodel.name if name is not None else None,

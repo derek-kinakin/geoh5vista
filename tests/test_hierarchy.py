@@ -412,6 +412,9 @@ def test_missing_root_uses_indexed_root_or_rootless_forest(root_fixture, indexed
         for block in whole_workspace
     }
     assert whole_metadata == {entry.uid: entry.parent_uid for entry in entries}
+    for block in whole_workspace:
+        source = block.copy().user_dict["geoh5"]["source"]
+        assert source["parent_uid"] == whole_metadata[source["uid"]]
 
 
 def test_whole_workspace_reader_rootless_parent_provenance(root_fixture):

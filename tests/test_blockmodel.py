@@ -12,7 +12,7 @@ from geoh5py.objects.block_model import BlockModel
 from geoh5py.workspace import Workspace
 
 from geoh5vista import geoh5wrap, read_geoh5, read_geoh5_entities, vtkwrap, write_geoh5
-from geoh5vista.converters.arrays import add_grid_data_to_geoh5
+from geoh5vista.converters.arrays import _blockmodel_axis_flips, add_grid_data_to_geoh5
 from geoh5vista.converters.blockmodel import (
     blockmodel_grid_geom_to_image_vtk,
     blockmodel_grid_geom_to_structured_vtk,
@@ -1172,3 +1172,19 @@ def test_vtk_to_blockmodel_splits_multicomponent_cell_data(
             np.testing.assert_allclose(
                 result.get_data(f"vec_{axis}")[0].values, factor * exported
             )
+
+
+@pytest.mark.parametrize("signs", [(u, v, z) for u in (-1, 1) for v in (-1, 1) for z in (-1, 1)])
+@pytest.mark.parametrize("structured", [False, True])
+def test_model_created_from_grid_shares_its_axis_order(signs, structured):
+    """Exports skip the alignment check for new models because of this invariant."""
+    mesh = pyvista.ImageData(
+        dimensions=(3, 4, 5), spacing=(1., 2., 3.), origin=(10., 20., 30.),
+        direction_matrix=np.diag(signs),
+    )
+    if structured:
+        mesh = mesh.cast_to_structured_grid()
+    with Workspace() as ws:
+        model = vtk_geom_to_blockmodel(mesh, ws, "model")
+
+        assert _blockmodel_axis_flips(model, mesh) == (False, False, False)

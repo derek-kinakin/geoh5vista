@@ -17,10 +17,9 @@ from ..converters.dispatch import entities_to_vtk
 from ..converters.registry import SUPPORTED
 from ..models import HierarchyEntity
 from ._hdf5 import project_group
-from ._visibility import entity_visibility
 from .hierarchy import read_hierarchy, snapshot_hierarchy
 
-__all__ = ("read_geoh5")
+__all__ = ("read_geoh5",)
 
 def _apply_hierarchy_parent_uids(
     block: pyvista.DataObject | None, hierarchy: Mapping[str, HierarchyEntity],
@@ -35,6 +34,8 @@ def _apply_hierarchy_parent_uids(
     node = hierarchy.get(source.get("uid"))
     if node is not None:
         source["parent_uid"] = node.parent_uid
+        # Reassign: PyVista persists user_dict changes only on top-level assignment.
+        block.user_dict["geoh5"] = metadata
 
 
 def read_geoh5(
@@ -109,12 +110,6 @@ def read_geoh5(
                 and isinstance(entity.parent, DrillholeGroup)
             )
         ]
-        if load_only_visible:
-            supported_entities = [
-                entity
-                for entity in supported_entities
-                if entity_visibility(entity)
-            ]
         # These entities are discarded with the workspace, so skip geoh5py's value cache.
         with uncached_data_reads():
             result = entities_to_vtk(

@@ -1639,3 +1639,45 @@ def test_rotated_descending_blockmodel_write_read(tmp_path: Path, rotation: floa
         rtol=0, atol=1e-8,
     )
     np.testing.assert_array_equal(restored["density"], mesh["density"])
+
+
+def test_vtk_dispatch_keys_use_cell_type_names():
+    names = {cell_type.name for cell_type in pyvista.CellType}
+    suffixes = {key.split("_", 1)[1] for key in VTKWRAPPERS if key != "PointSet"}
+
+    assert suffixes <= names
+
+
+@pytest.mark.parametrize(
+    ("metadata", "message"),
+    [
+        ("invalid", "geoh5 metadata must be a dictionary"),
+        ({"schema_version": 1, "drillhole": "invalid"}, "geoh5.drillhole must be a dictionary"),
+    ],
+)
+def test_malformed_export_metadata_is_rejected_before_writing(tmp_path, metadata, message):
+    mesh = pyvista.PointSet(VERTICES)
+    mesh.user_dict["geoh5"] = metadata
+    path = tmp_path / "out.geoh5"
+
+    with pytest.raises(TypeError, match=message):
+        write_geoh5(mesh, path, entity_name="points")
+    assert not path.exists()
+    with Workspace() as ws:
+        with pytest.raises(TypeError, match=message):
+            vtkwrap(mesh, ws)
+        assert not ws.objects
+
+
+@pytest.mark.parametrize("container", [list, pyvista.MultiBlock])
+def test_write_geoh5_rejects_items_that_are_not_datasets(tmp_path, container):
+    path = tmp_path / "out.geoh5"
+
+    with pytest.raises(TypeError, match="Item 1 is a NoneType"):
+        write_geoh5(container([pyvista.PointSet(VERTICES), None]), path)
+    assert not path.exists()
+
+
+def test_vtkwrap_directs_multiblock_to_write_geoh5():
+    with Workspace() as ws, pytest.raises(ValueError, match="use write_geoh5 for a MultiBlock"):
+        vtkwrap(pyvista.MultiBlock([pyvista.PointSet(VERTICES)]), ws)

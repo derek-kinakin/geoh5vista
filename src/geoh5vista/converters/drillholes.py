@@ -622,7 +622,11 @@ def _merged_hole(
     """Derive common line cells without interpolating point observations."""
     end = composite.user_dict["geoh5"]["drillhole"]["extent"]
     if end == 0 and output is None:
-        return _component(pyvista.PolyData(), hole, "merged")
+        empty = _component(pyvista.PolyData(), hole, "merged")
+        metadata = empty.user_dict["geoh5"]
+        metadata["arrays"] = {}
+        empty.user_dict["geoh5"] = metadata
+        return empty
     extras = [
         mesh.point_data["depth"] for kind in ("intervals", "points") for mesh in composite[kind]
     ]
@@ -806,15 +810,12 @@ def drillholes_to_vtk(
     ]
     if semantics and any(item != semantics[0] for item in semantics):
         raise ValueError("Holes have different data definitions; use the composite representation.")
-    for mesh in result:
-        if merged.n_points == 0:
-            merged = mesh.copy(deep=True)
-        else:
-            merged.merge(mesh, merge_points=False, inplace=True)
     if result.n_blocks:
+        first, *rest = result
+        merged = first.append_polydata(*rest) if rest else first.copy(deep=True)
         for target, original in (
-            (merged.point_data, result[0].point_data),
-            (merged.cell_data, result[0].cell_data),
+            (merged.point_data, first.point_data),
+            (merged.cell_data, first.cell_data),
         ):
             for name, values in original.items():
                 if values.dtype.kind == "b":

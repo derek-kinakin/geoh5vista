@@ -31,7 +31,7 @@ from ..converters.dispatch import (
     vtkwrap,
 )
 from ..converters.grid2d import vtk_to_grid2d
-from ..converters.metadata import _read_user_dict
+from ..converters.metadata import _is_drillhole_component, _read_user_dict
 from ..converters.points import vtk_to_points
 from ..converters.surface import vtk_to_surface
 
@@ -121,7 +121,8 @@ def write_geoh5(
     Raises
     ------
     TypeError
-        If the outer data input has an unsupported type.
+        If the data input or one of its items has an unsupported type, or
+        geoh5 metadata is malformed.
     ValueError
         If the compression, policy, or input data cannot be exported safely.
     RuntimeError
@@ -131,8 +132,12 @@ def write_geoh5(
         raise ValueError("compression must be an integer from 0 to 9.")
     _validate_mixed_cell_policy(mixed_cell_policy)
     data_list = vtk_to_entities(data)
-    if any(_read_user_dict(item).get("geoh5", {}).get("drillhole", {}).get("role")
-           in ("collar", "trace", "intervals", "points") for item in data_list):
+    for index, item in enumerate(data_list):
+        if not isinstance(item, pyvista.DataSet):
+            raise TypeError(
+                f"Item {index} is a {type(item).__name__}; expected a PyVista dataset."
+            )
+    if any(_is_drillhole_component(item) for item in data_list):
         raise ValueError(
             "Drillhole composite export is not supported. Use an explicit merged "
             "representation to export line geometry as curves."
@@ -140,11 +145,9 @@ def write_geoh5(
     for item in data_list:
         _validate_complex_arrays(item)
         converter = _resolve_vtk_converter(item, mixed_cell_policy)
-        cell_type = item.get_cell(0).type.name if item.n_cells else ""
-        if cell_type in ("VOXEL", "HEXAHEDRON"):
+        if converter is vtk_to_blockmodel:
             referenced = _referenced_grid_metadata(item)
-            if converter is vtk_to_blockmodel:
-                _validate_blockmodel_point_data(item)
+            _validate_blockmodel_point_data(item)
             _validate_export_arrays(item, referenced, cell_only=True)
         else:
             referenced = _ordinary_referenced_metadata(

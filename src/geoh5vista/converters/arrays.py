@@ -7,12 +7,11 @@ export preflight rejects cases that would silently lose supported data.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from itertools import product
 from typing import Final, TypeGuard
-from uuid import UUID
 
 import numpy as np
 import pyvista
@@ -33,7 +32,7 @@ from geoh5py.objects.surface import Surface
 from geoh5py.shared import FLOAT_NDV
 from geoh5py.shared.utils import find_unique_name, xy_rotation_matrix
 
-from .metadata import _read_user_dict, _unique_name
+from .metadata import _read_geoh5_metadata, _unique_name
 from .registry import _DATASKIP
 
 __all__ = (
@@ -53,9 +52,6 @@ DEFAULT_COMPRESSION: Final = 2
 
 _FLOAT_VALIDATION_CHUNK: Final = 262_144
 _UNCACHED_READS: ContextVar[bool] = ContextVar("geoh5vista_uncached_reads", default=False)
-_FLOAT_OVERRIDES: ContextVar[Mapping[UUID, np.ndarray] | None] = ContextVar(
-    "geoh5vista_float_overrides", default=None,
-)
 
 
 @contextmanager
@@ -71,20 +67,6 @@ def uncached_data_reads() -> Iterator[None]:
         yield
     finally:
         _UNCACHED_READS.reset(token)
-
-
-@contextmanager
-def _preserved_float_values(values: Mapping[UUID, np.ndarray]) -> Iterator[None]:
-    """Temporarily supply selected native float payloads during reconstruction.
-
-    Overrides are scoped to this context and keyed by source data UID, so
-    conversion can avoid lower-precision reconstructed caches.
-    """
-    token = _FLOAT_OVERRIDES.set(values)
-    try:
-        yield
-    finally:
-        _FLOAT_OVERRIDES.reset(token)
 
 
 def _needs_float_preservation(values: object) -> TypeGuard[np.ndarray]:
@@ -105,15 +87,10 @@ def _normalize_float_byteorder(values: np.ndarray) -> np.ndarray:
 def _data_values(data: Data, *, format_length: bool = True) -> np.ndarray | None:
     """Read values while preserving selected or uncached native float precision.
 
-    An explicit reconstruction override wins first, followed by any existing
-    entity cache, which can contain unsaved edits. Owned read-only conversions
-    may opt out of populating caches with ``uncached_data_reads``.
+    An existing entity cache wins over the file: it can contain unsaved edits,
+    or native values supplied by the selective reader. Owned read-only
+    conversions may opt out of populating caches with ``uncached_data_reads``.
     """
-    overrides = _FLOAT_OVERRIDES.get()
-    if isinstance(data, FloatData) and overrides is not None and data.uid in overrides:
-        values = overrides[data.uid]
-        return data.format_length(values) if format_length else values
-    # An existing cache may hold unsaved in-place edits, so it wins over the file.
     if getattr(data, "_values", None) is not None:
         return data.values
     if isinstance(data, FloatData) and data.on_file:
@@ -172,7 +149,7 @@ def add_data_to_vtk(
     provenance = {}
     object_provenance = {}
     for data in fields:
-        values = _data_values(data) if isinstance(data, FloatData) else data.values
+        values = _data_values(data)
         if values is None:
             continue
         association = data.association.name
@@ -431,11 +408,7 @@ def _referenced_labels(values: np.ndarray, value_map: dict[str, str]) -> np.ndar
 
 
 def _referenced_metadata(data: pyvista.DataSet, *, cell_only: bool = False) -> dict:
-    metadata = _read_user_dict(data).get("geoh5")
-    if metadata is None:
-        return {}
-    if not isinstance(metadata, dict):
-        raise TypeError("geoh5 metadata must be a dictionary.")
+    metadata = _read_geoh5_metadata(data)
     if "drillhole" in metadata:
         return {}
     entries = metadata.get("arrays", {})
@@ -495,12 +468,7 @@ def _validate_value_map(name: str, value_map: object) -> None:
 
 
 def _object_metadata(data: pyvista.DataSet) -> dict:
-    metadata = _read_user_dict(data).get("geoh5")
-    if metadata is None:
-        return {}
-    if not isinstance(metadata, dict):
-        raise TypeError("geoh5 metadata must be a dictionary.")
-    entries = metadata.get("object_arrays", {})
+    entries = _read_geoh5_metadata(data).get("object_arrays", {})
     if not isinstance(entries, dict):
         raise TypeError("geoh5.object_arrays must be a dictionary.")
     for name, entry in entries.items():
@@ -1018,13 +986,8 @@ def _validate_existing_output_names(
             raise ValueError(f"Output name {name!r} already exists.")
 
 
-def _blockmodel_geometry_tolerance(coordinate_scale: float, local_scale: float) -> float:
-    """Allow coordinate rounding and small relative lattice errors."""
-    return max(4 * np.spacing(coordinate_scale), 1e-10 * local_scale)
-
-
 def _blockmodel_axis_flips(
-    output: BlockModel, data: pyvista.DataSet, *, validated_geometry: bool = False,
+    output: BlockModel, data: pyvista.DataSet,
 ) -> tuple[bool, bool, bool]:
     """Validate matching grid geometry and find reversed native index axes."""
     if not isinstance(data, (pyvista.ImageData, pyvista.StructuredGrid)):
@@ -1087,12 +1050,6 @@ def _blockmodel_axis_flips(
             if not np.allclose(actual, expected(ids), rtol=0, atol=tolerance):
                 raise ValueError("BlockModel and VTK grid geometry do not match.")
     else:
-        if validated_geometry:
-            # A local U/V tolerance can expand by sqrt(2) after horizontal rotation.
-            tolerance = max(
-                tolerance,
-                np.sqrt(2.0) * _blockmodel_geometry_tolerance(coordinate_scale + scale, scale),
-            )
         points = np.asarray(data.points)
         for start in range(0, len(points), _FLOAT_VALIDATION_CHUNK):
             stop = min(start + _FLOAT_VALIDATION_CHUNK, len(points))
@@ -1106,7 +1063,7 @@ def _blockmodel_axis_flips(
 
 def add_grid_data_to_geoh5(
     output: BlockModel, data: pyvista.DataSet, *, compression: int = DEFAULT_COMPRESSION,
-    _referenced: dict | None = None, _validated_geometry: bool = False,
+    _referenced: dict | None = None, _created_from_data: bool = False,
 ) -> BlockModel:
     """Add data from a VTK object to a geoh5py entity.
 
@@ -1142,7 +1099,8 @@ def add_grid_data_to_geoh5(
     """
     _validate_blockmodel_point_data(data)
     n_u, n_v, n_z = output.shape
-    flipped = _blockmodel_axis_flips(output, data, validated_geometry=_validated_geometry)
+    # A model just created from this grid shares its index order on every axis.
+    flipped = (False,) * 3 if _created_from_data else _blockmodel_axis_flips(output, data)
     reversed_axes = tuple(axis for axis, reverse in enumerate(flipped) if reverse)
     if _referenced is None:
         referenced = _referenced_grid_metadata(data)
